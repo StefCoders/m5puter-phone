@@ -98,3 +98,14 @@ key down
 key enter
 key esc
 shot paper
+key esc
+key 9
+wait 200
+shot reader_list
+key enter
+wait 200
+shot reader_page
+key right
+wait 100
+shot reader_page2
+key esc
