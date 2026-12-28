@@ -15,33 +15,30 @@ static constexpr int kSck = 40, kMiso = 39, kMosi = 14, kCs = 12;
 static void mountStorage() {
     pinMode(kCs, OUTPUT);
     digitalWrite(kCs, HIGH);
-    // SD cards in SPI mode need pull-ups on MISO (and CS); the board's may be weak.
-    pinMode(kMiso, INPUT_PULLUP);
+    pinMode(kMiso, INPUT_PULLUP);           // SPI-mode SD cards want a MISO pull-up
     pinMode(kMosi, INPUT_PULLUP);
 
-    auto tryBus = [](SPIClass& bus, const char* host) -> bool {
-        bus.begin(kSck, kMiso, kMosi, kCs);
-        for (uint32_t freq : {20000000u, 10000000u, 4000000u, 1000000u}) {
-            if (SD.begin(kCs, bus, freq, "/sd", 10)) {
-                storage::setRoot("/sd", true);
-                uint64_t gb = (SD.cardSize() / (1024 * 1024) + 512) / 1024;
-                const char* t = SD.cardType() == CARD_SDHC ? "SDHC" : SD.cardType() == CARD_MMC ? "MMC" : "SD";
-                storage::setStatus(util::format("microSD (%s, %llu GB, %s)", t, (unsigned long long)gb, host));
-                return true;
-            }
-            SD.end();
-            delay(30);
-        }
-        bus.end();
-        return false;
-    };
-    // The display is on one SPI host; the card is on the other. Try each.
-    static SPIClass busA(FSPI), busB(HSPI);
-    if (tryBus(busA, "FSPI") || tryBus(busB, "HSPI")) return;
+    // Put the card on whichever SPI host the display does not use.
+    int busNum = hal::freeSpiBus();
+    const char* host = busNum == FSPI ? "SPI2" : "SPI3";
+    static SPIClass* sdBus = nullptr;
+    if (!sdBus) sdBus = new SPIClass(busNum);
+    sdBus->begin(kSck, kMiso, kMosi, kCs);
 
+    for (uint32_t freq : {20000000u, 10000000u, 4000000u, 1000000u}) {
+        if (SD.begin(kCs, *sdBus, freq, "/sd", 10)) {
+            storage::setRoot("/sd", true);
+            uint64_t gb = (SD.cardSize() / (1024 * 1024) + 512) / 1024;
+            const char* t = SD.cardType() == CARD_SDHC ? "SDHC" : SD.cardType() == CARD_MMC ? "MMC" : "SD";
+            storage::setStatus(util::format("microSD (%s, %llu GB, %s)", t, (unsigned long long)gb, host));
+            return;
+        }
+        delay(20);
+    }
+    // Still no card. Do NOT tear the bus down (it may be shared wiring) — just use flash.
     if (LittleFS.begin(true, "/flash", 10, "storage")) {
         storage::setRoot("/flash", false);
-        storage::setStatus("No readable microSD. Reseat the card; it must be FAT32.");
+        storage::setStatus(util::format("No readable microSD on %s. Card must be FAT32.", host));
     } else storage::setStatus("No storage available.");
 }
 void setup() {

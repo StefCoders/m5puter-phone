@@ -148,6 +148,18 @@ bool usbHost() { return usb_serial_jtag_is_connected(); }
 uint32_t freeHeap() { return ESP.getFreeHeap(); }
 uint32_t largestBlock() { return ESP.getMaxAllocHeap(); }
 void cpuMhz(int m) { static int cur = 0; if (m != cur) { cur = m; setCpuFrequencyMhz(m); } }
+int freeSpiBus() {
+    // The display owns one SPI host; the SD card must use the other, or SD init
+    // tears down the display bus and the screen freezes on its last frame.
+    spi_host_device_t displayHost = SPI3_HOST;
+    if (auto* panel = M5.Display.getPanel()) {
+        if (auto* bus = panel->getBus()) {
+            if (bus->busType() == lgfx::v1::bus_type_t::bus_spi)
+                displayHost = ((lgfx::v1::Bus_SPI*)bus)->config().spi_host;
+        }
+    }
+    return displayHost == SPI2_HOST ? HSPI : FSPI;
+}
 
 void lightSleep(uint32_t maxMs) {
     if (digitalRead(kKeyInt) == LOW || digitalRead(kSide) == LOW || heldR >= 0) return;

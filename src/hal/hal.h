@@ -33,6 +33,7 @@ uint32_t freeHeap();
 uint32_t largestBlock();
 
 void cpuMhz(int mhz);
+int freeSpiBus();                 // Arduino bus number (FSPI/HSPI) that the display does not use
 void lightSleep(uint32_t maxMs);  // wakes on any key
 void deepSleep();                 // any key restarts the device
 
