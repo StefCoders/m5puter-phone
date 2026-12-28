@@ -7,7 +7,6 @@
 #include "../net/jobs.h"
 #include "../net/wifi.h"
 #include "../services/alarm.h"
-#include "../services/softrtc.h"
 #include "../services/queue.h"
 
 namespace shell {
@@ -74,7 +73,7 @@ static void managePower() {
     // Decoding needs more speed than a still screen does.
     hal::cpuMhz(audioActive() ? 160 : (idle < 3000 || jobs::busy()) ? 160 : 80);
     if (level != 2 || working || hal::usbHost()) { if (working) asleepSince = now; return; }
-    if (!ap && sleepMs && now - asleepSince > sleepMs) { settings::flush(); softrtc::save(); hal::deepSleep(); }
+    if (!ap && sleepMs && now - asleepSince > sleepMs) { settings::flush(); hal::deepSleep(); }
     hal::lightSleep(ap ? 15000 : 60000);
 }
 
@@ -298,7 +297,6 @@ void loop() {
     queue::tick();
     wifi::tick();
     settings::tick();
-    softrtc::tick();
     app->tick();
 
     {

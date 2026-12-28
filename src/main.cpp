@@ -6,7 +6,6 @@
 #include "core/boot.h"
 #include "core/shell.h"
 #include "core/storage.h"
-#include "services/softrtc.h"
 #include "core/util.h"
 #include "hal/hal.h"
 #include <M5Unified.h>
@@ -128,9 +127,8 @@ void setup() {
     shell::splash();
     mountStorage();
 #if ARDUINO_USB_MODE == 0
-    if (gUsbFlag == kUsbMagic) runUsbMode();   // returns only if there is no card
+    // USB-drive boot check lives in the OTG build
 #endif
-    softrtc::restore();
     bootApps();
     Serial.printf("m5puter ready, %u bytes free, largest block %u\n", (unsigned)hal::freeHeap(), (unsigned)hal::largestBlock());
 }
