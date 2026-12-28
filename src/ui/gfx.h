@@ -17,6 +17,7 @@ public:
     template <class F> void render(F&& draw) {
         for (_oy = 0; _oy < H; _oy += STRIP) {
             unclip();
+            _tx = 0;
             _s.fillScreen(TH.bg);
             draw(*this);
             _s.pushSprite(_target, 0, _oy);
@@ -40,10 +41,11 @@ public:
 
     void clip(int x, int y, int w, int h);
     void unclip();
+    void translate(int x) { _tx = x; }   // shifts following draws horizontally (page slides)
 
 private:
     bool visible(int y, int h) const { return y < _oy + STRIP && y + h > _oy; }
     M5Canvas _s;
     LovyanGFX* _target = nullptr;
-    int _oy = 0;
+    int _oy = 0, _tx = 0;
 };

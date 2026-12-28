@@ -5,13 +5,18 @@
 #include "../core/util.h"
 #include "../services/calendar.h"
 #include "../services/queue.h"
+#include <math.h>
 
-// A carousel of focused pages, paged with the left/right arrows.
+// A carousel of focused pages, paged with the left/right arrows, with a sliding
+// transition and a live clock face.
 class Home : public App {
     enum Page { Clock, Playing, Agenda, Apps, PAGES };
-    int _page = Clock;
+    int _page = Clock, _prev = Clock, _dir = 1;
+    bool _sliding = false;
+    uint32_t _slideAt = 0;
     List _apps;
-    uint32_t _sec = ~0u;
+    uint32_t _sec = ~0u, _secMs = 0;
+    int _lastSec = -1;
     std::string _line;
 
     std::string nowPlaying() const {
@@ -37,11 +42,29 @@ class Home : public App {
         shell::statusIcons(g);
     }
     void drawClock(Gfx& g) {
+        uint32_t now = hal::ms();
         int64_t t = hal::epoch();
         Civil c = tz::toLocal(t);
-        if (t) g.text(120, 20, util::format("%s %d %s", tz::kDaysLong[c.weekday], c.day, tz::kMonthsLong[c.month - 1]), Font::Body, TH.muted, Align::Center);
         shell::statusIcons(g);
-        g.text(120, 40, shell::clockText(), Font::Huge, t ? TH.text : TH.faint, Align::Center);
+        if (t) g.text(120, 12, util::format("%s %d %s", tz::kDaysLong[c.weekday], c.day, tz::kMonthsLong[c.month - 1]), Font::Body, TH.muted, Align::Center);
+
+        // Big time. Centre on a fixed template so the digits never shift.
+        std::string time = shell::clockText();
+        std::string tmpl = time; for (auto& ch : tmpl) if (ch >= '0' && ch <= '9') ch = '0';
+        int tw = g.width(tmpl, Font::Huge);
+        g.text(120 - tw / 2, 30, time, Font::Huge, t ? TH.text : TH.faint);
+
+        // A seconds sweep that fills smoothly across each minute.
+        if (t) {
+            if (c.sec != _lastSec) { _lastSec = c.sec; _secMs = now; }
+            float frac = (now - _secMs) / 1000.0f; if (frac > 1) frac = 1;
+            float sweep = (c.sec + frac) / 60.0f;
+            int bx = 50, bw = 140, by = 84;
+            g.rrect(bx, by, bw, 4, 2, TH.surface);
+            int fw = (int)(bw * sweep + 0.5f);
+            if (fw > 0) g.gradient(bx, by, fw, 4, 2, TH.accent, TH.accent2);
+        }
+
         // One live line: what's playing, else the next event, else a hint.
         Icon ic = Icon::None;
         std::string lead, line;
@@ -51,8 +74,8 @@ class Home : public App {
         else if (e) { ic = Icon::CalendarDays; lead = e->start <= t ? "Now" : hm(e->start); line = e->title; }
         else if (!t) { ic = Icon::Wifi; line = "Connect Wi-Fi to set the clock"; }
         if (ic != Icon::None) {
-            int tw = g.width(line, Font::Body) + (lead.empty() ? 0 : g.width(lead, Font::Bold) + 6) + 24;
-            int x = 120 - tw / 2;
+            int lw = g.width(line, Font::Body) + (lead.empty() ? 0 : g.width(lead, Font::Bold) + 6) + 24;
+            int x = 120 - lw / 2;
             if (x < 8) x = 8;
             g.icon(x, 104, ic, TH.accent);
             x += 21;
@@ -114,19 +137,36 @@ class Home : public App {
         _apps.rowH = 22;
         _apps.draw(g, 20, 96, [&](int i) { Row r; r.icon = a[i]->icon(); r.title = a[i]->title(); return r; });
     }
+    void drawPage(Gfx& g, int page) {
+        switch (page) {
+            case Clock: drawClock(g); break;
+            case Playing: drawPlaying(g); break;
+            case Agenda: drawAgenda(g); break;
+            case Apps: drawApps(g); break;
+        }
+    }
+    void go(int dir) {
+        _prev = _page;
+        _page = (_page + PAGES + dir) % PAGES;
+        _dir = dir;
+        _sliding = true;
+        _slideAt = hal::ms();
+    }
+
 public:
     const char* title() const override { return "Home"; }
     Icon icon() const override { return Icon::None; }
     bool ownStatusBar() const override { return true; }
-    const char* help() const override { return ", /\tFlip pages\nEnter\tUse the page\n1-7\tOpen an app\nSpace\tPlay / pause\n"; }
-    void open() override { _page = Clock; _apps.setCount(shell::apps().size()); }
+    bool animating() const override { return _sliding || _page == Clock; }
+    const char* help() const override { return ", /\tFlip pages\nEnter\tUse the page\n1-9\tOpen an app\nSpace\tPlay / pause\n"; }
+    void open() override { _page = Clock; _sliding = false; _apps.setCount(shell::apps().size()); }
     bool key(const Key& k) override {
         auto& a = shell::apps();
         int n = a.size();
         if (k.code == K::Char && k.ch >= '1' && k.ch < '1' + n) { shell::open(a[k.ch - '1']); return true; }
         if (k.is(' ')) { queue::toggle(); return true; }
-        if (k.code == K::Left) { _page = (_page + PAGES - 1) % PAGES; return true; }
-        if (k.code == K::Right) { _page = (_page + 1) % PAGES; return true; }
+        if (k.code == K::Left) { go(-1); return true; }
+        if (k.code == K::Right) { go(1); return true; }
         if (_page == Apps) {
             if (_apps.key(k, _apps.rowsIn(96))) return true;
             if (k.code == K::Enter) { shell::open(a[_apps.sel]); return true; }
@@ -135,23 +175,30 @@ public:
         } else if (_page == Agenda) {
             if (k.code == K::Enter) { shell::open(calendarApp()); return true; }
         } else if (_page == Clock) {
-            if (k.code == K::Enter) { _page = Apps; return true; }
+            if (k.code == K::Enter) { go(1); return true; }
         }
         return false;
     }
     void tick() override {
+        bool change = _sliding || _page == Clock;
         std::string l = nowPlaying();
-        bool change = l != _line;
-        _line = l;
+        if (l != _line) { _line = l; change = true; }
         if (_page == Playing) { uint32_t s = player::status().positionMs / 1000; if (s != _sec) { _sec = s; change = true; } }
         if (change) shell::dirty();
     }
     void draw(Gfx& g) override {
-        switch (_page) {
-            case Clock: drawClock(g); break;
-            case Playing: drawPlaying(g); break;
-            case Agenda: drawAgenda(g); break;
-            case Apps: drawApps(g); break;
+        int slide = 0;
+        if (_sliding) {
+            float p = (hal::ms() - _slideAt) / 200.0f;
+            if (p >= 1) { _sliding = false; _prev = _page; }
+            else { float e = 1 - powf(1 - p, 3); slide = (int)(_dir * Gfx::W * (1 - e)); }
+        }
+        if (slide != 0) {
+            g.translate(slide); drawPage(g, _page);
+            g.translate(slide - _dir * Gfx::W); drawPage(g, _prev);
+            g.translate(0);
+        } else {
+            drawPage(g, _page);
         }
         dots(g);
     }

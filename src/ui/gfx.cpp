@@ -33,11 +33,13 @@ bool Gfx::begin(LovyanGFX* target) {
 }
 int Gfx::lineHeight(Font f) { static const int h[4] = {14, 18, 18, 46}; return h[(int)f]; }
 
-void Gfx::rect(int x, int y, int w, int h, uint32_t c) { if (visible(y, h) && w > 0) _s.fillRect(x, y - _oy, w, h, c); }
+void Gfx::rect(int x, int y, int w, int h, uint32_t c) { x += _tx; if (visible(y, h) && w > 0) _s.fillRect(x, y - _oy, w, h, c); }
 void Gfx::rrect(int x, int y, int w, int h, int r, uint32_t c) {
+    x += _tx;
     if (visible(y, h) && w > 0) _s.fillSmoothRoundRect(x, y - _oy, w, h, r, c);
 }
 void Gfx::gradient(int x, int y, int w, int h, int r, uint32_t a, uint32_t b) {
+    x += _tx;
     if (!visible(y, h) || w <= 0) return;
     if (r * 2 > w) r = w / 2;
     int cx, cy, cw, ch;
@@ -56,9 +58,10 @@ void Gfx::gradient(int x, int y, int w, int h, int r, uint32_t a, uint32_t b) {
     }
     _s.setClipRect(cx, cy, cw, ch);
 }
-void Gfx::circle(int x, int y, int r, uint32_t c) { if (visible(y - r, 2 * r + 1)) _s.fillSmoothCircle(x, y - _oy, r, c); }
+void Gfx::circle(int x, int y, int r, uint32_t c) { x += _tx; if (visible(y - r, 2 * r + 1)) _s.fillSmoothCircle(x, y - _oy, r, c); }
 
 void Gfx::icon(int x, int y, Icon i, uint32_t c, int size) {
+    x += _tx;
     if (i == Icon::None || !visible(y, size)) return;
     const uint8_t* a = size == 22 ? icons_22[(int)i - 1] : icons_14[(int)i - 1];
     int32_t cx, cy, cw, ch;
@@ -91,6 +94,7 @@ int Gfx::width(const std::string& s, Font f) {
     return w;
 }
 int Gfx::text(int x, int y, const std::string& s, Font f, uint32_t c, Align a) {
+    x += _tx;
     int w = width(s, f);
     if (a == Align::Center) x -= w / 2;
     if (a == Align::Right) x -= w;
@@ -125,5 +129,5 @@ int Gfx::textFit(int x, int y, int maxW, const std::string& s, Font f, uint32_t 
     while (i > 0 && s[i - 1] == ' ') i--;
     return text(x, y, s.substr(0, i) + "\xE2\x80\xA6", f, c, a);
 }
-void Gfx::clip(int x, int y, int w, int h) { _s.setClipRect(x, y - _oy, w, h); }
+void Gfx::clip(int x, int y, int w, int h) { _s.setClipRect(x + _tx, y - _oy, w, h); }
 void Gfx::unclip() { _s.clearClipRect(); }
