@@ -36,7 +36,7 @@ static void attachInputs() {
 void begin() {
     auto cfg = M5.config();
     cfg.serial_baudrate = 115200;
-    cfg.internal_imu = false;             // unused chips stay asleep
+    cfg.internal_imu = true;              // BMI270 on the ADV, for the level tool
     cfg.internal_mic = false;
     cfg.internal_rtc = false;
     cfg.output_power = true;            // keep the peripheral rail on
@@ -65,6 +65,7 @@ uint32_t ms() { return ::millis(); }
 #include <sys/time.h>
 int64_t epoch() { time_t t = time(nullptr); return t > 1735689600 ? t : 0; }
 void setEpoch(int64_t t) { struct timeval tv = { (time_t)t, 0 }; settimeofday(&tv, nullptr); }
+bool accel(float& x, float& y, float& z) { M5.Imu.update(); auto d = M5.Imu.getImuData(); x = d.accel.x; y = d.accel.y; z = d.accel.z; return M5.Imu.isEnabled(); }
 LovyanGFX& screen() { return M5.Display; }
 void brightness(uint8_t b) { if (b != curBright) { curBright = b; M5.Display.setBrightness(b); } }
 void screenSleep(bool s) { if (s) M5.Display.sleep(); else { M5.Display.wakeup(); M5.Display.setBrightness(0); curBright = 0; } }

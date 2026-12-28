@@ -110,31 +110,10 @@ class Home : public App {
             g.circle(cx, cy, 3, TH.accent);
         }
     }
-    static void seg(Gfx& g, int x, int y, int w, int h, int d, uint32_t on, uint32_t off, int th) {
-        static const uint8_t m[10] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F};
-        int b = d < 0 || d > 9 ? 0 : m[d];
-        auto bar = [&](int bit, int bx, int by, int bw, int bh) { g.rrect(bx, by, bw, bh, th / 2, (b >> bit & 1) ? on : off); };
-        int mid = y + h / 2 - th / 2;
-        bar(0, x + th, y, w - 2 * th, th);                 // a top
-        bar(5, x, y + th, th, h / 2 - th);                 // f upper-left
-        bar(1, x + w - th, y + th, th, h / 2 - th);        // b upper-right
-        bar(6, x + th, mid, w - 2 * th, th);               // g middle
-        bar(4, x, mid, th, h / 2 - th);                    // e lower-left
-        bar(2, x + w - th, mid, th, h / 2 - th);           // c lower-right
-        bar(3, x + th, y + h - th, w - 2 * th, th);        // d bottom
-    }
     void faceBig(Gfx& g, int64_t t, const Civil& c) {
+        (void)c;
         shell::statusIcons(g);
-        int hh = settings::getInt("clock24", 1) ? c.hour : (c.hour % 12 ? c.hour % 12 : 12);
-        int digs[4] = {t ? hh / 10 : -1, t ? hh % 10 : -1, t ? c.min / 10 : -1, t ? c.min % 10 : -1};
-        int dw = 36, dh = 66, gap = 7, th = 9, colonW = 14;
-        int total = 4 * dw + 2 * gap + colonW, x = (240 - total) / 2, y = (135 - dh) / 2 + 2;
-        seg(g, x, y, dw, dh, digs[0], TH.text, TH.surface, th); x += dw + gap;
-        seg(g, x, y, dw, dh, digs[1], TH.text, TH.surface, th); x += dw;
-        g.circle(x + colonW / 2, y + dh / 3, 3, t ? TH.accent : TH.surface);
-        g.circle(x + colonW / 2, y + dh * 2 / 3, 3, t ? TH.accent : TH.surface); x += colonW;
-        seg(g, x, y, dw, dh, digs[2], TH.text, TH.surface, th); x += dw + gap;
-        seg(g, x, y, dw, dh, digs[3], TH.text, TH.surface, th);
+        g.text(120, 44, shell::clockText(), Font::Huge, t ? TH.text : TH.faint, Align::Center);
     }
     void faceImage(Gfx& g, int64_t t, const Civil& c) {
         g.imageMem((const uint8_t*)_img.data(), _img.size(), _imgPng);

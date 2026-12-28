@@ -39,6 +39,7 @@ void begin() {}
 uint32_t ms() { return sim::now; }
 int64_t epoch() { return sim::epoch0 ? sim::epoch0 + sim::now / 1000 : 0; }
 void setEpoch(int64_t t) { sim::setEpoch(t); }
+bool accel(float& x, float& y, float& z) { x = 0.12f; y = -0.06f; z = 0.98f; return true; }
 LovyanGFX& screen() { return *sim::fb(); }
 void brightness(uint8_t) {}
 void screenSleep(bool) {}
@@ -131,6 +132,7 @@ static std::vector<Device> all = {
 static std::vector<Device> cur; static uint32_t start = 0; static int ver = 0;
 static void upd() { if (start && cur.empty() && hal::ms() - start >= 1200) { cur = all; ver++; } }
 void scan(int) { start = hal::ms(); cur.clear(); ver++; }
+void release() {}
 void stop() {}
 bool scanning() { upd(); return start && hal::ms() - start < 1200; }
 const std::vector<Device>& devices() { upd(); return cur; }

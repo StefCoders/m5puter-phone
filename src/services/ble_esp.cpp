@@ -70,6 +70,7 @@ void scan(int seconds) {
     });
 }
 void stop() {}
+void release() { if (inited && !busy) { BLEDevice::deinit(true); inited = false; } }
 bool scanning() { return busy; }
 const std::vector<Device>& devices() { return list; }
 int version() { return ver; }

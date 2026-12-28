@@ -16,6 +16,7 @@ struct Device {
 
 void scan(int seconds);        // starts a background scan; results arrive over time
 void stop();
+void release();   // free the BLE stack if it is up (reclaim RAM before audio)
 bool scanning();
 const std::vector<Device>& devices();   // sorted strongest first
 int version();                 // bumps when the list changes

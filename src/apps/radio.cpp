@@ -2,6 +2,7 @@
 #include "../audio/player.h"
 #include "../core/util.h"
 #include "../services/queue.h"
+#include "../services/ble.h"
 #include "../services/stations.h"
 
 // Row 0 is always "Add station"; the saved stations follow. Tab opens a
@@ -23,7 +24,7 @@ class Radio : public App {
         int i = playingIndex();
         return i >= 0 ? stations::all()[i].name : stations::nameFromUrl(_playing);
     }
-    void play(const std::string& url) { _playing = url; queue::release(); withWifi([url] { player::playUrl(url); }); }
+    void play(const std::string& url) { _playing = url; queue::release(); ble::release(); withWifi([url] { player::playUrl(url); }); }
     void playStation(int i) { auto& all = stations::all(); if (i >= 0 && i < (int)all.size()) play(all[i].url); }
     void hop(int d) {
         auto& all = stations::all();
@@ -49,32 +50,25 @@ class Radio : public App {
         });
     }
     void drawNow(Gfx& g) {
+        // Deliberately bare: no album-art placeholder, no icons, no progress, no
+        // clock - just the station, its metadata and the volume. Less to draw and
+        // one less thing competing for memory while streaming.
         auto s = player::status();
         std::string name = playingName();
         bool bad = s.state == player::Failed;
-        uint32_t h = util::hash(name);
-        g.gradient(10, 25, 54, 54, 12, theme::mix(TH.accent, TH.accent2, h % 60), theme::mix(TH.accent2, TH.raised, 20 + h / 64 % 40));
-        g.icon(26, 41, bad ? Icon::TriangleAlert : Icon::Radio, TH.onAccent, 22);
-        g.textFit(74, 24, 158, name, Font::Bold, bad ? TH.bad : TH.text);
-        std::string sub = bad ? s.error : !s.title.empty() ? s.title : s.state == player::Connecting ? "Buffering\xE2\x80\xA6" : "Live";
-        g.textFit(74, 43, 158, sub, Font::Body, TH.muted);
-        if (!bad) {
-            int ax = 230;
-            if (!s.codec.empty()) { g.text(230, 62, s.codec, Font::Small, TH.faint, Align::Right); ax = 230 - g.width(s.codec, Font::Small) - 10; }
-            if (!s.artist.empty()) g.textFit(74, 62, ax - 74, s.artist, Font::Small, TH.faint);
-        }
-        // transport: previous station, play/stop, next station
-        bool live = on() && !bad;
-        g.icon(78, 100, Icon::SkipBack, TH.text);
-        g.circle(120, 106, 14, TH.accent);
-        g.icon(live ? 115 : 116, 99, live ? Icon::Pause : Icon::Play, TH.onAccent);
-        g.icon(148, 100, Icon::SkipForward, TH.text);
-        ui::volume(g, 10, 130, 220);
+        g.textFit(120, 30, 224, name, Font::Bold, bad ? TH.bad : TH.text, Align::Center);
+        std::string meta = bad ? s.error : !s.title.empty() ? s.title : s.state == player::Connecting ? "Connecting\xE2\x80\xA6" : "Live";
+        int my = 58;
+        ui::wrap(g, meta, Font::Body, 224, [&](size_t a, size_t b) { g.text(120, my, meta.substr(a, b - a), Font::Body, TH.muted, Align::Center); my += 18; });
+        if (!s.artist.empty() && !bad) { g.text(120, my + 1, s.artist, Font::Small, TH.faint, Align::Center); my += 16; }
+        if (!s.codec.empty() && !bad) g.text(120, 110, s.codec, Font::Small, TH.faint, Align::Center);
+        ui::volume(g, 20, 128, 200);
     }
-public:
+    public:
     const char* title() const override { return "Radio"; }
     Icon icon() const override { return Icon::Radio; }
     std::string subtitle() const override { return _view == Now ? "Now playing" : ""; }
+    bool ownStatusBar() const override { return _view == Now; }
     const char* help() const override { return "Enter\tPlay / add\nTab\tNow playing\nSpace\tPlay / stop\nX\tRemove\nE\tRename\n"; }
     void open() override { stations::load(); _list.setCount(stations::all().size() + 1); if (on()) _view = Now; }
     bool key(const Key& k) override {

@@ -26,7 +26,7 @@ class MessagingApp : public App {
             default:             return Icon::Hash;
         }
     }
-    void refresh() { _list.setCount(messaging::accounts().size()); shell::dirty(); }
+    void refresh() { _list.setCount(messaging::accounts().size() + 1); shell::dirty(); }
 
     void addFlow() {
         std::vector<std::string> kinds;
@@ -141,15 +141,15 @@ public:
         }
         if (_list.key(k, _list.rowsIn(108))) return true;
         if (k.is('a')) { addFlow(); return true; }
-        if (k.is('x') && _list.count) {
-            int i = _list.sel;
+        if (k.is('x') && _list.sel >= 1) {
+            int i = _list.sel - 1;
             std::string nm = messaging::accounts()[i].name;
             shell::confirm("Remove account?", nm, "Remove", [this, i] { messaging::removeAt(i); refresh(); });
             return true;
         }
         if (k.code == K::Enter) {
-            if (!_list.count) { addFlow(); return true; }
-            openConv(_list.sel);
+            if (_list.sel == 0) { shell::open(discordApp()); return true; }
+            openConv(_list.sel - 1);
             return true;
         }
         return false;
@@ -157,19 +157,17 @@ public:
     void draw(Gfx& g) override {
         if (_conv) { drawConv(g); return; }
         auto& acc = messaging::accounts();
-        if (acc.empty()) {
-            ui::empty(g, Icon::Signal, "No channels yet",
-                      "Press A to add a Discord/Slack webhook, a Telegram bot, or an ntfy topic - or edit phone/messaging.txt on the card.");
-            return;
-        }
         _list.rowH = 34;
         _list.draw(g, 21, 108, [&](int i) {
             Row r;
-            r.icon = kindIcon(acc[i].kind);
-            r.title = acc[i].name;
-            r.sub = messaging::kindTag(acc[i].kind);
+            if (i == 0) { r.icon = Icon::MessageCircle; r.iconColor = TH.accent; r.title = "Discord"; r.sub = "server channels (bot)"; return r; }
+            auto& a = acc[i - 1];
+            r.icon = kindIcon(a.kind);
+            r.title = a.name;
+            r.sub = messaging::kindTag(a.kind);
             return r;
         });
+        if (acc.empty()) g.text(120, 120, "A: add a webhook, Telegram or ntfy", Font::Small, TH.faint, Align::Center);
     }
 };
 App* messagingApp() { static MessagingApp a; return &a; }

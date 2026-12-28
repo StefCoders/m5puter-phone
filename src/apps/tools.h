@@ -27,3 +27,4 @@ Tool* stopwatchTool();
 Tool* timerTool();
 Tool* alarmTool();
 Tool* usbTool();
+Tool* levelTool();
