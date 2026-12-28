@@ -323,6 +323,18 @@ void pause(bool on) {
 }
 void seekBy(int d) { seekDelta += d; }
 void setVolume(int v) { vol = v * 255 / 20; if (spkOn) M5.Speaker.setVolume(vol); }
+void beep(int freq, int ms) {
+    hal::I2cGuard g;
+    if (!spkOn) {
+        auto c = M5.Speaker.config();
+        c.sample_rate = 48000; c.task_priority = 4; c.dma_buf_len = 256; c.dma_buf_count = 6;
+        M5.Speaker.config(c); M5.Speaker.begin();
+        spkRate = 48000; spkOn = true;
+    }
+    M5.Speaker.setVolume((int)vol < 60 ? 60 : (int)vol);   // audible even if music volume is low
+    M5.Speaker.tone(freq, ms);
+    spkIdle = 0;                                  // tick() re-arms the idle power-down
+}
 Status status() { std::lock_guard<std::mutex> l(mx); return st; }
 void tick() {
     // Let the amplifier and codec sleep after three silent seconds.

@@ -22,5 +22,6 @@ void stop();
 void pause(bool on);
 void seekBy(int deltaMs);            // files only
 void setVolume(int v);               // 0-20
+void beep(int freq = 2100, int ms = 90);   // a short tone through the speaker
 Status status();
 }

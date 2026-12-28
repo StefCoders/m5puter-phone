@@ -62,7 +62,9 @@ void begin() {
     attachInputs();
 }
 uint32_t ms() { return ::millis(); }
+#include <sys/time.h>
 int64_t epoch() { time_t t = time(nullptr); return t > 1735689600 ? t : 0; }
+void setEpoch(int64_t t) { struct timeval tv = { (time_t)t, 0 }; settimeofday(&tv, nullptr); }
 LovyanGFX& screen() { return M5.Display; }
 void brightness(uint8_t b) { if (b != curBright) { curBright = b; M5.Display.setBrightness(b); } }
 void screenSleep(bool s) { if (s) M5.Display.sleep(); else { M5.Display.wakeup(); M5.Display.setBrightness(0); curBright = 0; } }

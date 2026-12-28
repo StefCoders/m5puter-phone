@@ -31,9 +31,9 @@ This replaces what is on the device. You can restore the M5Stack firmware with M
 | **Notes** | Plain `.txt` files in `/Notes`, saved as you type. |
 | **Discord** | Read and send messages in server channels through your own bot. |
 | **Messaging** | Send to Discord/Slack/generic webhooks, and two-way chat over Telegram bots and ntfy.sh topics. |
-| **Tools** | IR universal remote, Wi-Fi analyzer, Bluetooth scanner, stopwatch. |
+| **Tools** | IR universal remote, Wi-Fi analyzer, Bluetooth scanner, stopwatch, timer, alarms. |
 | **Apps** | A store for small Lua apps. Install from a GitHub catalog over Wi-Fi, or drop `.lua` files in `/apps`. |
-| **Settings** | Wi-Fi, five themes, brightness, sleep times, time zone, a 3-band equaliser. |
+| **Settings** | Wi-Fi, eight themes, brightness, sleep times, time zone, a 3-band equaliser. |
 
 ## Tools
 
@@ -46,6 +46,10 @@ Three small utilities share one slot on the home screen.
 **Bluetooth.** Lists nearby Bluetooth LE devices that are advertising, with name, address and signal. Also read-only. Bluetooth is powered on only while a scan runs.
 
 These are for seeing and using your own gear and surroundings. I did not include the attacking side of tools like Bruce (Wi-Fi deauth, beacon or pairing spam, evil-portal captive pages): those exist to disrupt other people's devices or trick them into giving up passwords, and this firmware does not do that.
+
+**Stopwatch, timer, alarms.** The stopwatch keeps laps; the timer counts down and the alarms repeat daily, and both ring full-screen with a beep from whatever screen you are on. Press **S** to snooze five minutes or **Enter** to dismiss.
+
+**Keeping time without a battery.** The board has no battery-backed clock, so the time is set over the internet (NTP) when Wi-Fi connects, and saved to the card every few minutes. After a power-off the clock starts from the last saved time until Wi-Fi corrects it; across sleep it keeps time on its own.
 
 ## Messaging
 

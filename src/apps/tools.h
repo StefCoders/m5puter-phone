@@ -24,3 +24,5 @@ Tool* irTool();
 Tool* wifiTool();
 Tool* bleTool();
 Tool* stopwatchTool();
+Tool* timerTool();
+Tool* alarmTool();

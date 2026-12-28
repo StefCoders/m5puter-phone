@@ -6,6 +6,7 @@
 #include "core/boot.h"
 #include "core/shell.h"
 #include "core/storage.h"
+#include "services/softrtc.h"
 #include "core/util.h"
 #include "hal/hal.h"
 
@@ -56,6 +57,7 @@ void setup() {
     hal::begin();
     shell::splash();
     mountStorage();
+    softrtc::restore();
     bootApps();
     Serial.printf("m5puter ready, %u bytes free, largest block %u\n", (unsigned)hal::freeHeap(), (unsigned)hal::largestBlock());
 }

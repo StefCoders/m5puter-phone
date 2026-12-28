@@ -17,6 +17,7 @@ namespace hal {
 void begin();
 uint32_t ms();
 int64_t epoch();                  // UTC seconds, 0 while the clock is not set
+void setEpoch(int64_t t);         // seed the system clock (soft RTC restore)
 LovyanGFX& screen();
 void brightness(uint8_t level);   // 0-255
 void screenSleep(bool sleep);

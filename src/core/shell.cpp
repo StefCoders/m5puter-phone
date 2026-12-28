@@ -6,6 +6,8 @@
 #include "../audio/player.h"
 #include "../net/jobs.h"
 #include "../net/wifi.h"
+#include "../services/alarm.h"
+#include "../services/softrtc.h"
 #include "../services/queue.h"
 
 namespace shell {
@@ -13,6 +15,8 @@ static std::vector<App*> all;
 static App *homeApp, *app;
 static Gfx gfx;
 static bool needsDraw = true;
+static bool ringMode = false;
+static uint32_t ringBeepAt = 0;
 
 // ---- dialogs ---------------------------------------------------------------
 enum class Dlg { None, Prompt, Confirm, Choose, Busy, Help };
@@ -64,12 +68,14 @@ static void managePower() {
     else if (dimMs && idle > dimMs) setLevel(1);
     else setLevel(0);
 
-    bool working = audioActive() || jobs::busy() || wifi::active();
+    bool ap = ringMode || alarmclock::timerRunning();
+    for (auto& a : alarmclock::alarms()) ap |= a.on;
+    bool working = audioActive() || jobs::busy() || wifi::active() || ringMode;
     // Decoding needs more speed than a still screen does.
     hal::cpuMhz(audioActive() ? 160 : (idle < 3000 || jobs::busy()) ? 160 : 80);
     if (level != 2 || working || hal::usbHost()) { if (working) asleepSince = now; return; }
-    if (sleepMs && now - asleepSince > sleepMs) { settings::flush(); hal::deepSleep(); }
-    hal::lightSleep(60000);
+    if (!ap && sleepMs && now - asleepSince > sleepMs) { settings::flush(); softrtc::save(); hal::deepSleep(); }
+    hal::lightSleep(ap ? 15000 : 60000);
 }
 
 // ---- drawing ---------------------------------------------------------------
@@ -162,10 +168,21 @@ static void drawToast(Gfx& g) {
     g.icon(x + 9, 110, toastIcon, TH.onAccent);
     g.textFit(x + 28, 110, 190, toastText, Font::Small, TH.onAccent);
 }
+static void drawRing(Gfx& g) {
+    auto f = alarmclock::poll();
+    g.gradient(0, 0, Gfx::W, Gfx::H, 0, TH.accent, TH.accent2);
+    g.icon(109, 26, Icon::Clock, TH.onAccent, 22);
+    // The Huge font is digits-only, so the label uses Bold; a HH:MM sub can go Huge.
+    g.text(120, 60, f.title.empty() ? "Alarm" : f.title, Font::Bold, TH.onAccent, Align::Center);
+    bool timeLike = !f.sub.empty() && f.sub.find(':') != std::string::npos;
+    if (!f.sub.empty()) g.text(120, timeLike ? 80 : 84, f.sub, timeLike ? Font::Huge : Font::Bold, TH.onAccent, Align::Center);
+    g.text(120, 118, "Enter dismiss  \xC2\xB7  S snooze 5m", Font::Small, TH.onAccent, Align::Center);
+}
 static void frame() {
     needsDraw = false;
     gfx.render([](Gfx& g) {
-        if (dlg != Dlg::None) drawDialog(g);
+        if (ringMode) drawRing(g);
+        else if (dlg != Dlg::None) drawDialog(g);
         else {
             if (!app->ownStatusBar()) drawStatusBar(g);
             app->draw(g);
@@ -244,6 +261,12 @@ static void handle(const Key& k) {
     bool wasOff = level == 2;
     lastInput = hal::ms();
     if (wasOff) { setLevel(0); return; }          // the waking key does nothing else
+    if (ringMode) {
+        if (k.is('s')) alarmclock::snooze(5);
+        else alarmclock::dismiss();                     // Enter / Esc / Del / anything dismisses
+        ringMode = false; dirty();
+        return;
+    }
     bool text = dlg == Dlg::Prompt || (dlg == Dlg::None && app->wantsText());
     if ((k.fn || !text) && k.is('-')) { volume(-1); return; }
     if ((k.fn || !text) && (k.is('=') || k.is('+'))) { volume(+1); return; }
@@ -260,7 +283,7 @@ void begin(const std::vector<App*>& a, App* h) {
     app->open();
 }
 void loop() {
-    bool animating = level != 2 && (audioActive() || jobs::busy() || app->animating());
+    bool animating = ringMode || (level != 2 && (audioActive() || jobs::busy() || app->animating()));
     hal::waitInput(level == 2 ? 200 : hal::keyHeld() ? 15 : animating ? 60 : 150);
 
     Key k;
@@ -275,7 +298,14 @@ void loop() {
     queue::tick();
     wifi::tick();
     settings::tick();
+    softrtc::tick();
     app->tick();
+
+    {
+        auto f = alarmclock::poll();
+        if (f.active && !ringMode) { ringMode = true; lastInput = now; if (level) setLevel(0); dirty(); }
+        if (ringMode) { lastInput = now; if (now - ringBeepAt > 700) { ringBeepAt = now; player::beep(2300, 180); dirty(); } }
+    }
 
     if (toastUntil && (int32_t)(now - toastUntil) > 0) { toastUntil = 0; dirty(); }
     if (battery < 0 || now - batteryAt > 30000) {

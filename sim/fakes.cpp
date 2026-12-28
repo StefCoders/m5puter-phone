@@ -38,6 +38,7 @@ namespace hal {
 void begin() {}
 uint32_t ms() { return sim::now; }
 int64_t epoch() { return sim::epoch0 ? sim::epoch0 + sim::now / 1000 : 0; }
+void setEpoch(int64_t t) { sim::setEpoch(t); }
 LovyanGFX& screen() { return *sim::fb(); }
 void brightness(uint8_t) {}
 void screenSleep(bool) {}
@@ -93,6 +94,7 @@ void stop() { uint32_t e = st.endedCount; st = Status(); st.endedCount = e; }
 void pause(bool on) { if (on && st.state == Playing) st.state = Paused; else if (!on && st.state == Paused) st.state = Playing; }
 void seekBy(int d) { int64_t p = (int64_t)st.positionMs + d; st.positionMs = p < 0 ? 0 : p; }
 void setVolume(int) {}
+void beep(int, int) {}
 Status status() { return st; }
 }
 class PosixSocket : public Socket {

@@ -1,19 +1,20 @@
 #include "tools.h"
 #include "apps.h"
+#include <vector>
 
 class ToolsApp : public App {
     List _menu;
-    Tool* _tools[4];
+    std::vector<Tool*> _tools;
     Tool* _active = nullptr;
 public:
-    ToolsApp() : _tools{irTool(), wifiTool(), bleTool(), stopwatchTool()} {}
+    ToolsApp() : _tools{irTool(), wifiTool(), bleTool(), stopwatchTool(), timerTool(), alarmTool()} {}
     const char* title() const override { return "Tools"; }
     Icon icon() const override { return Icon::Wrench; }
     std::string subtitle() const override { return _active ? _active->name() + (_active->status().empty() ? "" : "  " + _active->status()) : ""; }
     bool wantsText() const override { return _active && _active->wantsText(); }
     bool animating() const override { return _active && _active->animating(); }
     const char* help() const override { return _active ? _active->help() : "Enter\tOpen tool\n"; }
-    void open() override { _menu.setCount(4); }
+    void open() override { _menu.setCount(_tools.size()); }
     void close() override { if (_active) { _active->close(); _active = nullptr; } }
     void tick() override { if (_active) _active->tick(); }
     bool key(const Key& k) override {
