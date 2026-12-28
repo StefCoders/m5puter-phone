@@ -9,6 +9,8 @@ namespace storage {
 bool begin();
 bool onCard();
 bool available();
+void setBusy(bool b);   // true hands the card to USB mass storage; firmware access is blocked
+bool busy();
 void setRoot(const std::string& r, bool card);
 void setStatus(const std::string& s);
 std::string status();            // human-readable storage state, for the About screen

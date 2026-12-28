@@ -31,7 +31,7 @@ This replaces what is on the device. You can restore the M5Stack firmware with M
 | **Notes** | Plain `.txt` files in `/Notes`, saved as you type. |
 | **Discord** | Read and send messages in server channels through your own bot. |
 | **Messaging** | Send to Discord/Slack/generic webhooks, and two-way chat over Telegram bots and ntfy.sh topics. |
-| **Tools** | IR universal remote, Wi-Fi analyzer, Bluetooth scanner, stopwatch, timer, alarms. |
+| **Tools** | IR universal remote, Wi-Fi analyzer, Bluetooth scanner, stopwatch, timer, alarms, USB drive. |
 | **Apps** | A store for small Lua apps. Install from a GitHub catalog over Wi-Fi, or drop `.lua` files in `/apps`. |
 | **Settings** | Wi-Fi, eight themes, brightness, sleep times, time zone, a 3-band equaliser. |
 
@@ -44,6 +44,8 @@ Three small utilities share one slot on the home screen.
 **Wi-Fi analyzer.** Lists the networks on the air with signal, channel and security, plus a 2.4 GHz channel-usage chart so you can see which channels are busy. It only reads; it joins nothing.
 
 **Bluetooth.** Lists nearby Bluetooth LE devices that are advertising, with name, address and signal. Also read-only. Bluetooth is powered on only while a scan runs.
+
+**USB drive.** Shares the microSD card with a computer over USB-C, so you can edit files on the card without taking it out. Press Enter and the device reboots into a dedicated drive mode; plug it into a computer and the card appears as a USB stick. Hold the side button to reboot back to normal. (The firmware hands the card entirely to USB while this is active, which is why it uses its own mode.)
 
 These are for seeing and using your own gear and surroundings. I did not include the attacking side of tools like Bruce (Wi-Fi deauth, beacon or pairing spam, evil-portal captive pages): those exist to disrupt other people's devices or trick them into giving up passwords, and this firmware does not do that.
 

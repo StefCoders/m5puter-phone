@@ -7,13 +7,16 @@
 
 namespace storage {
 static std::string root, statusStr;
+static bool busyFlag = false;
 static bool card = false;
 void setStatus(const std::string& s) { statusStr = s; }
 std::string status() { return statusStr; }
 
 void setRoot(const std::string& r, bool c) { root = r; card = c; }
 bool onCard() { return card; }
-bool available() { return !root.empty(); }
+bool available() { return !root.empty() && !busyFlag; }
+void setBusy(bool b) { busyFlag = b; }
+bool busy() { return busyFlag; }
 std::string path(const std::string& p) { return root + p; }
 
 bool exists(const std::string& p) { struct stat st; return available() && stat(path(p).c_str(), &st) == 0; }

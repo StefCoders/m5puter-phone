@@ -7,7 +7,7 @@ class ToolsApp : public App {
     std::vector<Tool*> _tools;
     Tool* _active = nullptr;
 public:
-    ToolsApp() : _tools{irTool(), wifiTool(), bleTool(), stopwatchTool(), timerTool(), alarmTool()} {}
+    ToolsApp() : _tools{irTool(), wifiTool(), bleTool(), stopwatchTool(), timerTool(), alarmTool(), usbTool()} {}
     const char* title() const override { return "Tools"; }
     Icon icon() const override { return Icon::Wrench; }
     std::string subtitle() const override { return _active ? _active->name() + (_active->status().empty() ? "" : "  " + _active->status()) : ""; }
