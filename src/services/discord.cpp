@@ -184,8 +184,10 @@ static void fetch() {
     int forChannel = cur;
     jobs::run([=] {
         std::string p = "/channels/" + id + "/messages?limit=" + (after.empty() ? "20" : "30&after=" + after);
-        if (!api(c, "GET", p, "", r->e, &r->wait)) return;
-        if (!eachObject(*http, messageFilter(), [&](JsonDocument& d) { r->m.push_back(toMessage(d)); })) { r->e = "Could not read the messages"; http->close(); }
+        if (api(c, "GET", p, "", r->e, &r->wait)
+            && !eachObject(*http, messageFilter(), [&](JsonDocument& d) { r->m.push_back(toMessage(d)); }))
+            r->e = "Could not read the messages";
+        if (http) http->close();           // always release the shared TLS slot when the job ends
     }, [=] {
         working = false; ver++;
         polledAt = hal::ms();
@@ -217,7 +219,7 @@ void send(const std::string& text) {
     d["allowed_mentions"]["parse"].to<JsonArray>().add("users");
     std::string body;
     serializeJson(d, body);
-    jobs::run([=] { if (api(c, "POST", "/channels/" + id + "/messages", body, r->e)) http->drain(); },
+    jobs::run([=] { if (api(c, "POST", "/channels/" + id + "/messages", body, r->e)) http->drain(); if (http) http->close(); },
               [=] { if (!r->e.empty()) { err = "Not sent. " + r->e; ver++; } else { quietSince = hal::ms(); polledAt = 0; pollGap = 0; fetch(); } });
 }
 void disconnect() { closeChannel(); jobs::run([] { http.reset(); }); }

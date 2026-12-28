@@ -13,6 +13,10 @@ namespace messaging {
 static std::vector<Account> gAccounts;
 static std::vector<long long> gCursor;        // per-account poll cursor
 static std::unique_ptr<Http> http;
+// Messaging shares one TLS slot with the radio (see net/tlsgate.h). Keep-alive
+// would pin that slot open between polls and starve an HTTPS stream, so every
+// send/poll closes its connection on the way out, freeing the slot at once.
+namespace { struct HttpCloser { Http* h; ~HttpCloser() { if (h) h->close(); } }; }
 
 // ---- kind metadata -------------------------------------------------------
 struct KindInfo { Kind kind; const char* key; const char* name; const char* tag; bool recv; bool target; const char* primary; const char* targetLbl; };
@@ -212,6 +216,7 @@ bool send(const Account& a, const std::string& text, std::string& err) {
     if (util::trim(text).empty()) { err = "Nothing to send"; return false; }
     if (!wifi::ensure()) { err = "Could not connect to Wi-Fi"; return false; }
     if (!http) http.reset(new Http);
+    HttpCloser hc{http.get()};
     std::string ct, body = detail::sendBody(a, text, ct);
     Http::Headers h = { { "Content-Type", ct }, { "User-Agent", "m5puter/2.0" } };
     if (!http->request("POST", detail::sendUrl(a), h, body)) { err = kindName(a.kind) + std::string(": ") + http->error(); return false; }
@@ -233,6 +238,7 @@ bool poll(int idx, std::vector<Msg>& out, std::string& err) {
     if (!canReceive(a.kind)) return true;
     if (!wifi::ensure()) { err = "Could not connect to Wi-Fi"; return false; }
     if (!http) http.reset(new Http);
+    HttpCloser hc{http.get()};
     long long cur = gCursor[idx];
     if (!http->request("GET", detail::pollUrl(a, cur), { { "User-Agent", "m5puter/2.0" } }, "")) { err = http->error(); return false; }
     if (!ok2xx(http->status())) { err = kindName(a.kind) + std::string(" returned ") + std::to_string(http->status()); http->drain(); return false; }
