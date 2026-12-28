@@ -6,6 +6,7 @@
 #include "../audio/player.h"
 #include "../net/jobs.h"
 #include "../net/wifi.h"
+#include "../services/ble.h"
 #include "../services/alarm.h"
 #include "../services/queue.h"
 
@@ -62,7 +63,9 @@ static void setLevel(int l) {
 static bool audioActive() { auto s = player::status().state; return s == player::Playing || s == player::Connecting; }
 
 static void managePower() {
-    uint32_t now = hal::ms(), idle = now - lastInput;
+    uint32_t now = hal::ms();
+    if (wifi::scanning() || ble::scanning()) lastInput = now;   // a scan takes seconds; stay fully awake so it isn't cut short
+    uint32_t idle = now - lastInput;
     if (offMs && idle > offMs) setLevel(2);
     else if (dimMs && idle > dimMs) setLevel(1);
     else setLevel(0);

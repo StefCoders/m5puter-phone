@@ -16,6 +16,7 @@ public:
     const char* blurb() const override { return "Time something, with laps"; }
     const char* help() const override { return "Enter\tStart / stop\nL\tLap\nR\tReset\nDel\tBack\n"; }
     bool animating() const override { return _run; }
+    void tick() override { if (_run) shell::dirty(); }   // repaint every frame while timing
     std::string status() const override { return _run ? "running" : elapsed() ? "stopped" : ""; }
     bool key(const Key& k) override {
         if (k.code == K::Enter || k.is(' ')) {

@@ -62,6 +62,7 @@ void begin() {}
 void tick() {}
 State state() { return (State)sim::wifiState; }
 bool active() { return sim::wifiState == On; }
+bool scanning() { return false; }
 std::string ssid() { return sim::wifiState == On ? nets[0] : ""; }
 bool hasSaved() { return sim::wifiSaved; }
 std::vector<std::string> saved() { return sim::wifiSaved ? nets : std::vector<std::string>(); }

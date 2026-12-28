@@ -14,6 +14,7 @@ void begin();                              // loads saved networks
 void tick();
 State state();
 bool active();                             // radio powered
+bool scanning();                           // a network scan is in progress
 std::string ssid();
 bool hasSaved();
 std::vector<std::string> saved();

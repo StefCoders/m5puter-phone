@@ -61,8 +61,12 @@ static bool join(const Saved& n, uint32_t timeout) {
     }
     return false;
 }
+static std::atomic<bool> gScanning{false};
+bool scanning() { return gScanning.load(); }
+struct ScanFlag { ScanFlag() { gScanning = true; } ~ScanFlag() { gScanning = false; } };
 std::vector<Network> scan() {
     std::lock_guard<std::mutex> l(busy);
+    ScanFlag sf;
     touch();
     std::vector<Network> out;
     bool wasOn = st == On;
