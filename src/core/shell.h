@@ -19,6 +19,7 @@ public:
     virtual void draw(Gfx& g) = 0;                        // content starts at Gfx y = shell::TOP
     virtual bool wantsText() const { return false; }      // keys type instead of navigating
     virtual bool ownStatusBar() const { return false; }
+    virtual bool animating() const { return false; }      // true to get frequent redraws
     virtual std::string subtitle() const { return ""; }   // replaces the title in the status bar
     virtual const char* help() const { return ""; }       // "key\tmeaning\n..."
 };

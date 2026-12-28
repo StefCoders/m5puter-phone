@@ -16,9 +16,11 @@ public:
     virtual void draw(Gfx&) = 0;
     virtual const char* help() const { return ""; }
     virtual bool wantsText() const { return false; }
+    virtual bool animating() const { return false; }
     virtual std::string status() const { return ""; }
 };
 
 Tool* irTool();
 Tool* wifiTool();
 Tool* bleTool();
+Tool* stopwatchTool();

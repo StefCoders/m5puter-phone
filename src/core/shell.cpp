@@ -260,7 +260,7 @@ void begin(const std::vector<App*>& a, App* h) {
     app->open();
 }
 void loop() {
-    bool animating = level != 2 && (audioActive() || jobs::busy());
+    bool animating = level != 2 && (audioActive() || jobs::busy() || app->animating());
     hal::waitInput(level == 2 ? 200 : hal::keyHeld() ? 15 : animating ? 60 : 150);
 
     Key k;

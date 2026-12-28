@@ -1,6 +1,8 @@
 # m5puter
 
-A small phone-style system for the **M5Stack Cardputer ADV**: music, internet radio, calendar, notes and Discord.
+A small phone-style system for the **M5Stack Cardputer ADV**: music, internet radio, calendar, notes, Discord and a few tools.
+
+The home screen is a carousel — flip through a clock, now-playing, your next events and an app launcher with the left/right arrows.
 
 ![Screens](docs/screens.png)
 
@@ -28,7 +30,7 @@ This replaces what is on the device. You can restore the M5Stack firmware with M
 | **Calendar** | Up to three ICS links plus `.ics` files on the card. Agenda and month views, repeating events, time zones. Works offline once updated. |
 | **Notes** | Plain `.txt` files in `/Notes`, saved as you type. |
 | **Discord** | Read and send messages in server channels through your own bot. |
-| **Tools** | IR universal remote, Wi-Fi analyzer, Bluetooth scanner. |
+| **Tools** | IR universal remote, Wi-Fi analyzer, Bluetooth scanner, stopwatch. |
 | **Settings** | Wi-Fi, five themes, brightness, sleep times, time zone, a 3-band equaliser. |
 
 ## Tools
@@ -45,7 +47,7 @@ These are for seeing and using your own gear and surroundings. I did not include
 
 ## Keys
 
-The orange arrows on `;` `,` `.` `/` move around. While typing, hold **Fn** for arrows.
+The orange arrows on `;` `,` `.` `/` move around. On the home screen, left/right flip between pages. While typing, hold **Fn** for arrows.
 
 | Key | Action |
 |---|---|

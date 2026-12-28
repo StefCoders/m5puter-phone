@@ -24,11 +24,16 @@ static void mountStorage() {
     static SPIClass* sdBus = nullptr;
     if (!sdBus) sdBus = new SPIClass(busNum);
     sdBus->begin(kSck, kMiso, kMosi, kCs);
+    delay(50);                              // let the card finish powering up
+    Serial.printf("SD: card bus %s (display avoids it), pins sck=%d mosi=%d miso=%d cs=%d\n", host, kSck, kMosi, kMiso, kCs);
 
     // Reset the card between attempts: a failed fast attempt wedges some cards so
     // the slower retries fail too. Safe now that the card is on its own SPI host.
-    for (uint32_t freq : {20000000u, 10000000u, 4000000u, 1000000u}) {
-        if (SD.begin(kCs, *sdBus, freq, "/sd", 10)) {
+    for (uint32_t freq : {20000000u, 10000000u, 4000000u, 1000000u, 400000u}) {
+        bool ok = SD.begin(kCs, *sdBus, freq, "/sd", 10);
+        Serial.printf("SD: begin %7u Hz -> %s  type=%d size=%lluMB\n", (unsigned)freq, ok ? "OK" : "fail",
+                      (int)SD.cardType(), (unsigned long long)(SD.cardSize() / (1024 * 1024)));
+        if (ok) {
             storage::setRoot("/sd", true);
             uint64_t gb = (SD.cardSize() / (1024 * 1024) + 512) / 1024;
             const char* t = SD.cardType() == CARD_SDHC ? "SDHC" : SD.cardType() == CARD_MMC ? "MMC" : "SD";
@@ -37,8 +42,9 @@ static void mountStorage() {
         }
         SD.end();
         digitalWrite(kCs, HIGH);
-        delay(50);
+        delay(80);
     }
+    Serial.println("SD: no card mounted on either frequency; using internal flash");
     // Still no card. Do NOT tear the bus down (it may be shared wiring) — just use flash.
     if (LittleFS.begin(true, "/flash", 10, "storage")) {
         storage::setRoot("/flash", false);
