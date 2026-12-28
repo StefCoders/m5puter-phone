@@ -109,3 +109,10 @@ key right
 wait 100
 shot reader_page2
 key esc
+key esc
+key 1
+wait 200
+key enter
+wait 500
+shot music_art
+key esc

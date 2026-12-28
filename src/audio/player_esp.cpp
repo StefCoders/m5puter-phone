@@ -6,6 +6,7 @@
 #include <atomic>
 #include <freertos/stream_buffer.h>
 #include <mutex>
+#include <vector>
 #include "../core/storage.h"
 #include "../core/util.h"
 #include "../hal/hal.h"
@@ -27,6 +28,12 @@ static TaskHandle_t taskHandle = nullptr;
 // ---- speaker ---------------------------------------------------------------
 // The codec chip is mono, so channels are mixed here and the buffers halve.
 static constexpr int kPcm = 1024, kBufs = 3;
+static uint32_t gSleepAt = 0;          // hal::ms() deadline for the sleep timer, 0 = off
+static std::mutex artMx;               // guards the current track's cover image
+static std::vector<uint8_t> gArt;
+static bool gArtPng = false;
+static void setArt(std::vector<uint8_t>&& a, bool png) { std::lock_guard<std::mutex> l(artMx); gArt = std::move(a); gArtPng = png; }
+static void clearArt() { std::lock_guard<std::mutex> l(artMx); gArt.clear(); }
 static int16_t* pcm[kBufs];
 static int which = 0, filled = 0, spkRate = 0;
 static std::atomic<bool> spkOn{false};
@@ -191,6 +198,7 @@ static void playFileNow(uint32_t g, const std::string& path) {
     std::string err;
     auto src = FileSource::open(path, err);
     if (!src) { fail(g, err); return; }
+    setArt(std::move(src->art), src->artPng);          // embedded cover, if any
     Decoder dec;
     if (!dec.open(src->codec)) { fail(g, kNoRam); return; }
     {
@@ -351,6 +359,7 @@ static void request(const std::string& target, bool stream, State s) {
         paused = false; seekDelta = 0;
         gen++;
     }
+    clearArt();                            // drop the old cover; a file will set its own
     eq::reset();
     wifi::hold(1, stream && s != Stopped);
     xTaskNotifyGive(taskHandle);
@@ -364,6 +373,11 @@ void pause(bool on) {
     if (on && st.state == Playing) { paused = true; st.state = Paused; }
     else if (!on && st.state == Paused) { paused = false; st.state = Playing; }
 }
+bool lockArt(const uint8_t*& d, size_t& n, bool& png) { artMx.lock(); if (gArt.empty()) { artMx.unlock(); return false; } d = gArt.data(); n = gArt.size(); png = gArtPng; return true; }
+void unlockArt() { artMx.unlock(); }
+void sleepIn(int minutes) { gSleepAt = minutes > 0 ? hal::ms() + (uint32_t)minutes * 60000u : 0; }
+int sleepLeft() { if (!gSleepAt) return 0; uint32_t now = hal::ms(); return now < gSleepAt ? (int)((gSleepAt - now) / 1000) : 0; }
+int cycleSleep() { int m = sleepLeft() / 60; int n = m == 0 ? 15 : m <= 15 ? 30 : m <= 30 ? 45 : m <= 45 ? 60 : m <= 60 ? 90 : 0; sleepIn(n); return n; }
 void seekBy(int d) { seekDelta += d; }
 void setVolume(int v) { vol = v * 255 / 20; if (spkOn) M5.Speaker.setVolume(vol); }
 void beep(int freq, int ms) {
@@ -380,6 +394,7 @@ void beep(int freq, int ms) {
 }
 Status status() { std::lock_guard<std::mutex> l(mx); return st; }
 void tick() {
+    if (gSleepAt && hal::ms() >= gSleepAt) { gSleepAt = 0; stop(); }   // sleep timer fired
     // Let the amplifier and codec sleep after three silent seconds.
     State s;
     { std::lock_guard<std::mutex> l(mx); s = st.state; }

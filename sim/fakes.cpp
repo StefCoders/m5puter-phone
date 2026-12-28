@@ -77,6 +77,13 @@ void forget(const std::string&) { sim::wifiSaved = false; }
 namespace player {
 static Status st;
 static uint32_t last = 0;
+static uint32_t gSleepAt = 0;
+void sleepIn(int minutes) { gSleepAt = minutes > 0 ? hal::ms() + (uint32_t)minutes * 60000u : 0; }
+int sleepLeft() { if (!gSleepAt) return 0; uint32_t now = hal::ms(); return now < gSleepAt ? (int)((gSleepAt - now) / 1000) : 0; }
+int cycleSleep() { int m = sleepLeft() / 60; int n = m == 0 ? 15 : m <= 15 ? 30 : m <= 30 ? 45 : m <= 45 ? 60 : m <= 60 ? 90 : 0; sleepIn(n); return n; }
+static std::vector<uint8_t> gArt; static bool gArtPng = false;
+bool lockArt(const uint8_t*& d, size_t& n, bool& png) { if (gArt.empty()) return false; d = gArt.data(); n = gArt.size(); png = gArtPng; return true; }
+void unlockArt() {}
 void begin() {}
 void tick() {
     uint32_t d = hal::ms() - last; last = hal::ms();
@@ -84,15 +91,16 @@ void tick() {
 }
 void playFile(const std::string& p) {
     uint32_t e = st.endedCount;
-    st = Status(); st.endedCount = e;
+    st = Status(); st.endedCount = e; gArt.clear();
     std::string err;
     auto s = FileSource::open(storage::path(p), err);
     if (!s) { st.state = Failed; st.error = err; return; }
     st.state = Playing; st.title = s->title; st.artist = s->artist; st.durationMs = s->durationMs;
     st.codec = s->codec == Codec::Mp3 ? "MP3 44.1 kHz" : s->codec == Codec::Flac ? "FLAC 44.1 kHz" : "HE-AAC v2 44.1 kHz";
+    gArt = s->art; gArtPng = s->artPng;
 }
-void playUrl(const std::string&) { uint32_t e = st.endedCount; st = Status(); st.endedCount = e; st.stream = true; st.state = Playing; st.title = "Weightless Part 1"; st.artist = "Marconi Union"; st.codec = "HE-AAC v2 44.1 kHz"; }
-void stop() { uint32_t e = st.endedCount; st = Status(); st.endedCount = e; }
+void playUrl(const std::string&) { uint32_t e = st.endedCount; st = Status(); st.endedCount = e; gArt.clear(); st.stream = true; st.state = Playing; st.title = "Weightless Part 1"; st.artist = "Marconi Union"; st.codec = "HE-AAC v2 44.1 kHz"; }
+void stop() { uint32_t e = st.endedCount; st = Status(); st.endedCount = e; gArt.clear(); }
 void pause(bool on) { if (on && st.state == Playing) st.state = Paused; else if (!on && st.state == Paused) st.state = Playing; }
 void seekBy(int d) { int64_t p = (int64_t)st.positionMs + d; st.positionMs = p < 0 ? 0 : p; }
 void setVolume(int) {}

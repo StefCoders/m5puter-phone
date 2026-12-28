@@ -68,20 +68,54 @@ void FileSource::id3v2(uint32_t size, uint8_t ver, bool) {
     fseek(_f, 10, SEEK_SET);
     uint32_t pos = 10, end = 10 + size;
     int hl = ver == 2 ? 6 : 10;
-    while (pos + hl < end && (title.empty() || artist.empty())) {
+    while (pos + hl < end && (title.empty() || artist.empty() || art.empty())) {
         uint8_t h[10];
         fseek(_f, pos, SEEK_SET);
         if (fread(h, 1, hl, _f) != (size_t)hl || !h[0]) break;
         uint32_t len = ver == 2 ? be24(h + 3) : ver == 4 ? (h[4] & 127) << 21 | (h[5] & 127) << 14 | (h[6] & 127) << 7 | (h[7] & 127) : be32(h + 4);
         if (len > end - pos) break;
         bool t = ver == 2 ? !memcmp(h, "TT2", 3) : !memcmp(h, "TIT2", 4), a = ver == 2 ? !memcmp(h, "TP1", 3) : !memcmp(h, "TPE1", 4);
+        bool pic = ver == 2 ? !memcmp(h, "PIC", 3) : !memcmp(h, "APIC", 4);
         if (t || a) {
             std::string d(std::min<uint32_t>(len, 300), '\0');
             d.resize(fread(&d[0], 1, d.size(), _f));
             (t ? title : artist) = id3Text(d);
+        } else if (pic && art.empty() && len <= kMaxArt) {
+            readPicture(pos + hl, len, ver);
         }
         pos += hl + len;
     }
+}
+
+// Pulls the image bytes out of an ID3 APIC (v2.3/2.4) or PIC (v2.2) frame.
+void FileSource::readPicture(uint32_t at, uint32_t len, uint8_t ver) {
+    if (len < 8 || len > kMaxArt) return;
+    std::string b(len, '\0');
+    fseek(_f, at, SEEK_SET);
+    b.resize(fread(&b[0], 1, b.size(), _f));
+    if (b.size() < 6) return;
+    uint8_t enc = (uint8_t)b[0];
+    size_t i;
+    bool png = false;
+    if (ver == 2) {                                 // PIC: enc(1) + 3-char format + type(1)
+        std::string fmt = util::lower(b.substr(1, 3));
+        png = fmt.find("png") != std::string::npos;
+        if (!png && fmt.find("jpg") == std::string::npos && fmt.find("jpeg") == std::string::npos) return;
+        i = 5;
+    } else {                                        // APIC: enc(1) + MIME(zstr) + type(1)
+        size_t z = b.find('\0', 1);
+        if (z == std::string::npos) return;
+        std::string mime = util::lower(b.substr(1, z - 1));
+        png = mime.find("png") != std::string::npos;
+        if (!png && mime.find("jpeg") == std::string::npos && mime.find("jpg") == std::string::npos) return;
+        i = z + 2;                                  // past MIME null and the 1-byte picture type
+    }
+    // Skip the description string (encoding-dependent terminator).
+    if (enc == 1 || enc == 2) { while (i + 1 < b.size() && !(b[i] == 0 && b[i + 1] == 0)) i += 2; i += 2; }
+    else { size_t z = b.find('\0', i); if (z == std::string::npos) return; i = z + 1; }
+    if (i >= b.size()) return;
+    art.assign(b.begin() + i, b.end());
+    artPng = png;
 }
 
 // ---- MP3 -------------------------------------------------------------------

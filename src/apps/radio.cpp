@@ -62,6 +62,7 @@ class Radio : public App {
         ui::wrap(g, meta, Font::Body, 224, [&](size_t a, size_t b) { g.text(120, my, meta.substr(a, b - a), Font::Body, TH.muted, Align::Center); my += 18; });
         if (!s.artist.empty() && !bad) { g.text(120, my + 1, s.artist, Font::Small, TH.faint, Align::Center); my += 16; }
         if (!s.codec.empty() && !bad) g.text(120, 110, s.codec, Font::Small, TH.faint, Align::Center);
+        if (int sl = player::sleepLeft()) { g.icon(14, 109, Icon::Moon, TH.accent); g.text(30, 110, util::format("%dm", (sl + 59) / 60), Font::Small, TH.accent); }
         ui::volume(g, 20, 128, 200);
     }
     public:
@@ -69,7 +70,7 @@ class Radio : public App {
     Icon icon() const override { return Icon::Radio; }
     std::string subtitle() const override { return _view == Now ? "Now playing" : ""; }
     bool ownStatusBar() const override { return _view == Now; }
-    const char* help() const override { return "Enter\tPlay / add\nTab\tNow playing\nSpace\tPlay / stop\nX\tRemove\nE\tRename\n"; }
+    const char* help() const override { return "Enter\tPlay / add\nTab\tNow playing\nSpace\tPlay / stop\nZ\tSleep timer\nX\tRemove\nE\tRename\n"; }
     void open() override { stations::load(); _list.setCount(stations::all().size() + 1); if (on()) _view = Now; }
     // Leaving the page stops the stream and frees its RAM (decoder + Wi-Fi/TLS
     // buffers), so messaging and everything else get the whole budget. The
@@ -77,6 +78,7 @@ class Radio : public App {
     void close() override { if (player::status().stream) player::stop(); }
     bool key(const Key& k) override {
         auto& all = stations::all();
+        if (k.is('z')) { int m = player::cycleSleep(); shell::toast(m ? util::format("Sleep timer: %d min", m) : "Sleep timer off", Icon::Moon); return true; }
         if (k.code == K::Tab) { _view = _view == Now ? Browse : on() ? Now : Browse; return true; }
         if (_view == Now) {
             if (k.is(' ') || k.code == K::Enter) { if (on() && player::status().state != player::Failed) player::stop(); else if (!_playing.empty()) play(_playing); else hop(1); return true; }

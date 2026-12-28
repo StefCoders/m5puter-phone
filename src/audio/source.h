@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <memory>
 #include <string>
+#include <vector>
 
 enum class Codec : uint8_t { None, Mp3, Aac, Flac, Wav };
 
@@ -19,12 +20,16 @@ public:
     Codec codec = Codec::None;
     uint32_t durationMs = 0;
     std::string title, artist;
+    std::vector<uint8_t> art;          // embedded cover image (JPEG/PNG), empty if none
+    bool artPng = false;
 
 protected:
     bool openMp3();
     bool openFlac();
     void openAac();
     void id3v2(uint32_t size, uint8_t version, bool unsync);
+    void readPicture(uint32_t at, uint32_t len, uint8_t ver);
+    static constexpr uint32_t kMaxArt = 48 * 1024;   // skip covers larger than this (RAM)
     FILE* _f = nullptr;
     uint32_t _start = 0, _end = 0;     // audio bytes
     uint8_t _head[42];                 // rebuilt FLAC header

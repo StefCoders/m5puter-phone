@@ -33,6 +33,7 @@ public:
     void icon(int x, int y, Icon i, uint32_t c, int size = 14);                     // 14 or 22 px
     void line(int x0, int y0, int x1, int y1, uint32_t c, float thick = 1);
     bool imageMem(const uint8_t* data, size_t len, bool png);                       // draw a 240x135 JPG/PNG background
+    bool imageBox(int x, int y, int w, int h, const uint8_t* data, size_t len, bool png);  // JPG/PNG fitted into a box
 
     // y is the top of the line box. Returns the drawn width.
     int text(int x, int y, const std::string& s, Font f, uint32_t c, Align a = Align::Left);

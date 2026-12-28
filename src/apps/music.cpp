@@ -33,20 +33,26 @@ class Music : public App {
         auto f = queue::folder();
         return f && queue::index() >= 0 ? queue::displayName(f->fullPath(queue::index())) : "";
     }
+    void cycleSleep() { int m = player::cycleSleep(); shell::toast(m ? util::format("Sleep timer: %d min", m) : "Sleep timer off", Icon::Moon); }
     void drawNow(Gfx& g) {
         auto s = player::status();
         std::string name = trackName(s);
-        uint32_t h = util::hash(name);
-        // Cover art stand-in: a gradient that belongs to the track.
-        uint32_t c1 = theme::mix(TH.accent, TH.accent2, h % 60), c2 = theme::mix(TH.accent2, TH.raised, 20 + h / 64 % 40);
-        g.gradient(10, 25, 54, 54, 12, c1, c2);
-        g.icon(26, 41, Icon::Music, TH.onAccent, 22);
+        // Real embedded cover if the file has one, otherwise a gradient stand-in.
+        const uint8_t* ad; size_t an; bool apng; bool drew = false;
+        if (player::lockArt(ad, an, apng)) { drew = g.imageBox(10, 25, 54, 54, ad, an, apng); player::unlockArt(); }
+        if (!drew) {
+            uint32_t h = util::hash(name);
+            uint32_t c1 = theme::mix(TH.accent, TH.accent2, h % 60), c2 = theme::mix(TH.accent2, TH.raised, 20 + h / 64 % 40);
+            g.gradient(10, 25, 54, 54, 12, c1, c2);
+            g.icon(26, 41, Icon::Music, TH.onAccent, 22);
+        }
         g.textFit(74, 24, 158, name, Font::Bold, TH.text);
         auto f = queue::folder();
         std::string sub = !s.artist.empty() ? s.artist : f ? queue::displayName(f->path + ".") : "";
         g.textFit(74, 42, 158, sub, Font::Body, TH.muted);
         if (s.state == player::Failed) g.textFit(74, 63, 158, s.error, Font::Small, TH.bad);
         else if (!s.codec.empty()) g.text(74, 63, s.codec, Font::Small, TH.faint);
+        if (int sl = player::sleepLeft()) { g.icon(214, 62, Icon::Moon, TH.accent); g.text(212, 63, util::format("%dm", (sl + 59) / 60), Font::Small, TH.accent, Align::Right); }
         ui::progress(g, 10, 84, 220, 5, s.durationMs ? (int)((uint64_t)s.positionMs * 1000 / s.durationMs) : 0);
         g.text(10, 91, util::clock(s.positionMs), Font::Small, TH.muted);
         if (s.durationMs) g.text(230, 91, util::clock(s.durationMs), Font::Small, TH.muted, Align::Right);
@@ -68,7 +74,7 @@ public:
         return atRoot() || !_dir ? "" : queue::displayName(_dir->path + ".");
     }
     const char* help() const override {
-        return "Enter\tPlay / open\nDel\tBack\nSpace\tPlay / pause\nN P\tNext / previous\n[ ]\tSkip 10 s\nTab\tNow playing\nS\tShuffle\nR\tRepeat\n";
+        return "Enter\tPlay / open\nDel\tBack\nSpace\tPlay / pause\nN P\tNext / previous\n[ ]\tSkip 10 s\nTab\tNow playing\nS\tShuffle\nR\tRepeat\nZ\tSleep timer\n";
     }
     void open() override {
         if (!_dir) { if (_recent) load("/Music", 0); else load(_path, _at); }
@@ -83,6 +89,7 @@ public:
         if (k.is(']')) { player::seekBy(10000); return true; }
         if (k.is('s')) { queue::toggleShuffle(); shell::toast(queue::shuffle() ? "Shuffle on" : "Shuffle off", Icon::Shuffle); return true; }
         if (k.is('r')) { queue::cycleRepeat(); const char* t[] = {"Repeat off", "Repeat one", "Repeat all"}; shell::toast(t[queue::repeat()], Icon::Repeat); return true; }
+        if (k.is('z')) { cycleSleep(); return true; }
         if (k.code == K::Tab) { _view = _view == Now ? Browse : queue::folder() ? Now : Browse; return true; }
         if (_view == Now) {
             if (k.code == K::Right) { queue::next(); return true; }

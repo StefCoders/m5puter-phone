@@ -72,6 +72,39 @@ bool Gfx::imageMem(const uint8_t* data, size_t len, bool png) {
     if (png) return _s.drawPng(data, len, _tx, -_oy, W, H, 0, 0, 1.0f, 1.0f);
     return _s.drawJpg(data, len, _tx, -_oy, W, H, 0, 0, 1.0f, 1.0f);
 }
+static bool jpegSize(const uint8_t* d, size_t n, int& w, int& h) {
+    if (n < 4 || d[0] != 0xFF || d[1] != 0xD8) return false;
+    size_t i = 2;
+    while (i + 9 < n) {
+        if (d[i] != 0xFF) { i++; continue; }
+        uint8_t m = d[i + 1];
+        if (m == 0xD8 || m == 0xD9 || (m >= 0xD0 && m <= 0xD7)) { i += 2; continue; }
+        size_t seg = (size_t)(d[i + 2] << 8 | d[i + 3]);
+        if (m >= 0xC0 && m <= 0xCF && m != 0xC4 && m != 0xC8 && m != 0xCC) {
+            h = d[i + 5] << 8 | d[i + 6]; w = d[i + 7] << 8 | d[i + 8]; return w > 0 && h > 0;
+        }
+        if (seg < 2) return false;
+        i += 2 + seg;
+    }
+    return false;
+}
+static bool pngSize(const uint8_t* d, size_t n, int& w, int& h) {
+    if (n < 24 || d[0] != 0x89 || d[1] != 0x50) return false;
+    w = d[16] << 24 | d[17] << 16 | d[18] << 8 | d[19];
+    h = d[20] << 24 | d[21] << 16 | d[22] << 8 | d[23];
+    return w > 0 && h > 0;
+}
+bool Gfx::imageBox(int x, int y, int w, int h, const uint8_t* data, size_t len, bool png) {
+    if (!data || !len) return false;
+    int sw = 0, sh = 0;
+    if (!(png ? pngSize(data, len, sw, sh) : jpegSize(data, len, sw, sh))) return false;
+    float s = (float)w / sw; if ((float)h / sh < s) s = (float)h / sh;   // fit, keep aspect
+    if (s <= 0) return false;
+    int dw = (int)(sw * s + 0.5f), dh = (int)(sh * s + 0.5f);
+    int ox = x + (w - dw) / 2, oy = y + (h - dh) / 2;                    // centre in the box
+    if (png) return _s.drawPng(data, len, _tx + ox, oy - _oy, dw, dh, 0, 0, s, s);
+    return _s.drawJpg(data, len, _tx + ox, oy - _oy, dw, dh, 0, 0, s, s);
+}
 
 void Gfx::icon(int x, int y, Icon i, uint32_t c, int size) {
     x += _tx;

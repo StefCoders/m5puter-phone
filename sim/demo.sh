@@ -10,5 +10,5 @@ cp -r sim/demo/calendar sim/demo/Notes sim/demo/phone sim/demo/Music sim/demo/Bo
 python3 sim/demo/mock_server.py > /dev/null & server=$!
 trap 'kill $server' EXIT
 sleep 1
-ASAN_OPTIONS=detect_leaks=0 sim/build/sim sim/shots/sd sim/shots < sim/demo/script.txt
+ASAN_OPTIONS=detect_leaks=0:replace_intrin=0 sim/build/sim sim/shots/sd sim/shots < sim/demo/script.txt
 ls sim/shots/*.png | wc -l
