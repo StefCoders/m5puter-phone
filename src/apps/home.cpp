@@ -113,7 +113,7 @@ class Home : public App {
     void faceBig(Gfx& g, int64_t t, const Civil& c) {
         (void)c;
         shell::statusIcons(g);
-        g.text(120, 44, shell::clockText(), Font::Huge, t ? TH.text : TH.faint, Align::Center);
+        g.text(120, 26, shell::clockText(), Font::Mega, t ? TH.text : TH.faint, Align::Center);
     }
     void faceImage(Gfx& g, int64_t t, const Civil& c) {
         g.imageMem((const uint8_t*)_img.data(), _img.size(), _imgPng);

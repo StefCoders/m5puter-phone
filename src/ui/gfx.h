@@ -6,7 +6,7 @@
 #include "icon_data.h"
 #include "theme.h"
 
-enum class Font : uint8_t { Small, Body, Bold, Huge };
+enum class Font : uint8_t { Small, Body, Bold, Huge, Mega };
 enum class Align : uint8_t { Left, Center, Right };
 
 class Gfx {

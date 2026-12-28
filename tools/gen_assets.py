@@ -22,6 +22,7 @@ FONTS = [  # name, px, weight, charset
     ("body", 14, 480, LATIN),
     ("bold", 14, 680, LATIN),
     ("huge", 46, 600, [ord(c) for c in "-0123456789:"]),
+    ("mega", 86, 640, [ord(c) for c in "-0123456789:"]),
 ]
 
 def vlw(px, weight, chars):

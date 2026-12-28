@@ -21,18 +21,18 @@ struct FlashFont : public lgfx::VLWfont {
         _fontLoaded = true;
     }
 };
-static FlashFont vlw[4];
+static FlashFont vlw[5];
 
 bool Gfx::begin(LovyanGFX* target) {
     _target = target;
-    static const FontInfo* const info[4] = {&font_small_info, &font_body_info, &font_bold_info, &font_huge_info};
-    for (int i = 0; i < 4; i++) vlw[i].use(*info[i]);
+    static const FontInfo* const info[5] = {&font_small_info, &font_body_info, &font_bold_info, &font_huge_info, &font_mega_info};
+    for (int i = 0; i < 5; i++) vlw[i].use(*info[i]);
     _s.setColorDepth(16);
     if (!_s.createSprite(W, STRIP)) return false;
     _s.setTextWrap(false);
     return true;
 }
-int Gfx::lineHeight(Font f) { static const int h[4] = {14, 18, 18, 46}; return h[(int)f]; }
+int Gfx::lineHeight(Font f) { static const int h[5] = {14, 18, 18, 46, 86}; return h[(int)f]; }
 
 void Gfx::rect(int x, int y, int w, int h, uint32_t c) { x += _tx; if (visible(y, h) && w > 0) _s.fillRect(x, y - _oy, w, h, c); }
 void Gfx::rrect(int x, int y, int w, int h, int r, uint32_t c) {
@@ -98,7 +98,7 @@ void Gfx::icon(int x, int y, Icon i, uint32_t c, int size) {
 int Gfx::charWidth(uint32_t cp, Font f) {
     uint16_t g;
     auto& font = vlw[(int)f];
-    if (cp >= 32 && cp < 127 && f != Font::Huge) return font.gxAdvance[cp - 32];      // tables start with ASCII
+    if (cp >= 32 && cp < 127 && (int)f < (int)Font::Huge) return font.gxAdvance[cp - 32];  // only small/body/bold hold the ASCII table
     return cp < 0x10000 && font.getUnicodeIndex(cp, &g) ? font.gxAdvance[g] : 0;
 }
 int Gfx::width(const std::string& s, Font f) {
@@ -116,7 +116,7 @@ int Gfx::text(int x, int y, const std::string& s, Font f, uint32_t c, Align a) {
     _s.setFont(&font);
     _s.setTextColor(c);
     _s.setTextDatum(textdatum_t::top_left);
-    int pad = f == Font::Huge ? 0 : (lineHeight(f) - font.ascent) / 2;
+    int pad = (f == Font::Huge || f == Font::Mega) ? 0 : (lineHeight(f) - font.ascent) / 2;
     int ty = y + pad - (font.maxAscent - font.ascent) - _oy;
     // Characters the font lacks (emoji and so on) are skipped instead of drawn as boxes.
     std::string run;
