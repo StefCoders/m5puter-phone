@@ -30,7 +30,9 @@ This replaces what is on the device. You can restore the M5Stack firmware with M
 | **Calendar** | Up to three ICS links plus `.ics` files on the card. Agenda and month views, repeating events, time zones. Works offline once updated. |
 | **Notes** | Plain `.txt` files in `/Notes`, saved as you type. |
 | **Discord** | Read and send messages in server channels through your own bot. |
+| **Messaging** | Send to Discord/Slack/generic webhooks, and two-way chat over Telegram bots and ntfy.sh topics. |
 | **Tools** | IR universal remote, Wi-Fi analyzer, Bluetooth scanner, stopwatch. |
+| **Apps** | A store for small Lua apps. Install from a GitHub catalog over Wi-Fi, or drop `.lua` files in `/apps`. |
 | **Settings** | Wi-Fi, five themes, brightness, sleep times, time zone, a 3-band equaliser. |
 
 ## Tools
@@ -44,6 +46,34 @@ Three small utilities share one slot on the home screen.
 **Bluetooth.** Lists nearby Bluetooth LE devices that are advertising, with name, address and signal. Also read-only. Bluetooth is powered on only while a scan runs.
 
 These are for seeing and using your own gear and surroundings. I did not include the attacking side of tools like Bruce (Wi-Fi deauth, beacon or pairing spam, evil-portal captive pages): those exist to disrupt other people's devices or trick them into giving up passwords, and this firmware does not do that.
+
+## Messaging
+
+The **Messaging** app sends and (for some transports) receives messages over simple, officially-supported channels. No account passwords or user tokens are involved — only the kinds of credential each service hands out for exactly this purpose:
+
+| Transport | Direction | What you need |
+|---|---|---|
+| **Discord webhook** | send | A channel webhook URL (Server Settings → Integrations → Webhooks). |
+| **Slack webhook** | send | An incoming-webhook URL. |
+| **Generic webhook** | send | Any URL that accepts a `{"text":…}` JSON POST (ntfy, IFTTT, Home Assistant, your own server). |
+| **Telegram** | send + receive | A bot token from `@BotFather`, and your chat ID. Two-way: messages you send to the bot show up on the device. |
+| **ntfy.sh** | send + receive | A server URL (`https://ntfy.sh`) and a topic name. Pub/sub, no account needed. |
+
+Press **A** in the app to add one, or edit `/phone/messaging.txt` on the card — one per line, `type | name | url-or-token | target`:
+
+```
+discord  | Alerts | https://discord.com/api/webhooks/123/abc
+telegram | Me     | 123456:ABC-DEF             | 987654321
+ntfy     | Phone  | https://ntfy.sh            | my-m5-topic
+```
+
+**On Discord user tokens:** logging a device in with your personal account token ("self-botting") is against Discord's terms and gets accounts permanently banned, so this firmware does not do it. Webhooks (for a channel) and bots (for DMs/servers) are the supported paths, and they are what the Discord and Messaging apps use.
+
+## Apps
+
+The **Apps** app is a little store for community-made apps written in **Lua**. Press **Tab** to browse the online catalog and install over Wi-Fi, or drop `.lua` files into an `/apps` folder on the card. Apps are sandboxed — they get drawing and device helpers but no file, network or OS access — so they are safe to run.
+
+Making one is a single file; the full API and a few examples (a clock, dice, Snake) live in [`apps/`](apps/). Point the store at your own fork with `apps_repo=` in `settings.txt`.
 
 ## Keys
 

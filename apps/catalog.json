@@ -1,0 +1,7 @@
+{
+  "apps": [
+    { "name": "Clock", "file": "clock.lua", "author": "StefCoders", "desc": "Clock face with a sweeping seconds ring" },
+    { "name": "Dice",  "file": "dice.lua",  "author": "StefCoders", "desc": "Roll one to five dice" },
+    { "name": "Snake", "file": "snake.lua", "author": "StefCoders", "desc": "The classic game, WASD or arrows" }
+  ]
+}

@@ -10,6 +10,8 @@ App* notesApp();
 App* discordApp();
 App* settingsApp();
 App* toolsApp();
+App* storeApp();
+App* messagingApp();
 
 // Runs `then` once a Wi-Fi network is saved, asking the user to pick one if needed.
 void withWifi(std::function<void()> then);

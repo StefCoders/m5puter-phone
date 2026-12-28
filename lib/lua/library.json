@@ -1,0 +1,13 @@
+{
+  "name": "lua",
+  "version": "5.4.7",
+  "license": "MIT",
+  "build": {
+    "flags": [
+      "-DMAKE_LIB",
+      "-Ilib/lua",
+      "-DLUA_32BITS=1"
+    ],
+    "srcFilter": "-<*> +<onelua.c>"
+  }
+}

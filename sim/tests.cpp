@@ -12,6 +12,7 @@
 #include <vector>
 #include <math.h>
 #include "../src/services/ics.h"
+#include "../src/services/messaging.h"
 
 static int failed = 0;
 #define CHECK(x) do { if (!(x)) { failed++; printf("FAILED line %d: %s\n", __LINE__, #x); } } while (0)
@@ -94,6 +95,35 @@ static void unit() {
     CHECK(!eq::active());
     std::vector<int16_t> flat = lo; eq::process(flat.data(), EN, ESR);
     CHECK(flat == lo);
+
+    // --- messaging transports ---
+    {
+        using namespace messaging;
+        std::string ct, b;
+        Account dh{Kind::DiscordHook, "D", "https://discord.com/api/webhooks/1/abc", ""};
+        b = detail::sendBody(dh, "hi <there>", ct);
+        CHECK(detail::sendUrl(dh) == dh.a && ct == "application/json" && b.find("\"content\"") != std::string::npos && b.find("hi <there>") != std::string::npos);
+        Account sh{Kind::SlackHook, "S", "https://hooks.slack.com/x", ""};
+        b = detail::sendBody(sh, "yo", ct); CHECK(b.find("\"text\"") != std::string::npos);
+        Account tg{Kind::Telegram, "T", "123:ABC", "555"};
+        CHECK(detail::sendUrl(tg).find("/bot123:ABC/sendMessage") != std::string::npos);
+        b = detail::sendBody(tg, "hey", ct); CHECK(b.find("\"chat_id\"") != std::string::npos && b.find("555") != std::string::npos);
+        CHECK(detail::pollUrl(tg, 42).find("offset=42") != std::string::npos && detail::pollUrl(tg, 42).find("getUpdates") != std::string::npos);
+        Account nt{Kind::Ntfy, "N", "https://ntfy.sh/", "mytopic"};
+        CHECK(detail::sendUrl(nt) == "https://ntfy.sh/mytopic");
+        b = detail::sendBody(nt, "ping", ct); CHECK(ct == "text/plain" && b == "ping");
+        CHECK(detail::pollUrl(nt, 0).find("/mytopic/json?poll=1") != std::string::npos);
+
+        std::vector<Msg> out; long long cur = -1;
+        std::string tgBody = "{\"ok\":true,\"result\":[{\"update_id\":10,\"message\":{\"text\":\"hello\",\"from\":{\"first_name\":\"Al\"},\"chat\":{\"id\":555}}},{\"update_id\":11,\"message\":{\"text\":\"skip\",\"from\":{\"first_name\":\"Bo\"},\"chat\":{\"id\":999}}}]}";
+        CHECK(detail::parseInbound(Kind::Telegram, tgBody, "555", out, cur));
+        CHECK(out.size() == 1 && out[0].text == "hello" && out[0].author == "Al" && cur == 12);
+
+        std::vector<Msg> out2; long long cur2 = 0;
+        std::string ntBody = "{\"id\":\"x\",\"time\":100,\"event\":\"open\"}\n{\"id\":\"y\",\"time\":101,\"event\":\"message\",\"message\":\"hi there\",\"title\":\"Srv\"}\n";
+        CHECK(detail::parseInbound(Kind::Ntfy, ntBody, "", out2, cur2));
+        CHECK(out2.size() == 1 && out2[0].text == "hi there" && out2[0].author == "Srv" && cur2 == 102);
+    }
 }
 int main(int argc, char** argv) {
     std::string cmd = argc > 1 ? argv[1] : "";
