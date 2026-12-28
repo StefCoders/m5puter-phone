@@ -71,6 +71,10 @@ class Radio : public App {
     bool ownStatusBar() const override { return _view == Now; }
     const char* help() const override { return "Enter\tPlay / add\nTab\tNow playing\nSpace\tPlay / stop\nX\tRemove\nE\tRename\n"; }
     void open() override { stations::load(); _list.setCount(stations::all().size() + 1); if (on()) _view = Now; }
+    // Leaving the page stops the stream and frees its RAM (decoder + Wi-Fi/TLS
+    // buffers), so messaging and everything else get the whole budget. The
+    // station stays selected, so returning and pressing play resumes it.
+    void close() override { if (player::status().stream) player::stop(); }
     bool key(const Key& k) override {
         auto& all = stations::all();
         if (k.code == K::Tab) { _view = _view == Now ? Browse : on() ? Now : Browse; return true; }
