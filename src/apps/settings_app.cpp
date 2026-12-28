@@ -9,7 +9,7 @@
 #include "../net/wifi.h"
 
 class SettingsApp : public App {
-    enum Id { Wifi, ThemeId, Bright, ScreenOff, PowerOff, Zone, Clock, FaceId, Eq, About, COUNT };
+    enum Id { Wifi, ThemeId, Bright, ScreenOff, PowerOff, Zone, Clock, FaceId, Eq, HiFi, About, COUNT };
     bool _eq = false;
     int _band = 0;
     List _list;
@@ -53,12 +53,14 @@ class SettingsApp : public App {
             case Clock: settings::setInt("clock24", !settings::getInt("clock24", 1)); break;
             case FaceId: pick("Clock face", "clock_face", {"Minimal", "Big", "Rings", "Analog", "Image (SD)"}, {0, 1, 2, 3, 4}, 0); break;
             case Eq: _eq = true; _band = 0; break;
+            case HiFi: settings::setInt("hifi_audio", !settings::getInt("hifi_audio", 1)); break;
             case About: {
                 int songs = 0, folders = 0;
                 for (auto& e : storage::list("/Music", 300)) { if (e.dir) folders++; else if (Folder::isAudio(e.name)) songs++; }
                 std::string body = storage::status().empty() ? "Storage unknown" : storage::status();
                 if (storage::available()) body += storage::exists("/Music") ? util::format("\nMusic: %d songs, %d folders", songs, folders) : "\nNo Music folder found.";
-                body += util::format("\n%u KB free  \xC2\xB7  on Broken Signal by MarcoRR", (unsigned)(hal::freeHeap() / 1024));
+                body += util::format("\nRAM: %u KB free, %u KB largest", (unsigned)(hal::freeHeap() / 1024), (unsigned)(hal::largestBlock() / 1024));
+                body += util::format("\nHi-fi AAC: %s  \xC2\xB7  on Broken Signal by MarcoRR", settings::getInt("hifi_audio", 1) ? "auto" : "off");
                 shell::confirm("m5puter " M5PUTER_VERSION, body, "OK", [] {});
                 break;
             }
@@ -122,6 +124,7 @@ public:
                 case Clock: r.icon = Icon::Clock; r.title = "Clock"; r.right = settings::getInt("clock24", 1) ? "24 hour" : "12 hour"; break;
                 case FaceId: { static const char* n[] = {"Minimal", "Big", "Rings", "Analog", "Image"}; int f = settings::getInt("clock_face", 0); r.icon = Icon::Sun; r.title = "Clock face"; r.right = n[f < 0 || f > 4 ? 0 : f]; break; }
                 case Eq: r.icon = Icon::Signal; r.title = "Equalizer"; r.right = eq::active() ? util::format("%+d %+d %+d", eq::gain(0), eq::gain(1), eq::gain(2)) : "Flat"; break;
+                case HiFi: r.icon = Icon::Volume2; r.title = "Hi-fi audio"; r.right = settings::getInt("hifi_audio", 1) ? "HE-AAC when free" : "AAC-LC only"; break;
                 case About: r.icon = Icon::Info; r.title = "About"; r.right = M5PUTER_VERSION; break;
             }
             return r;

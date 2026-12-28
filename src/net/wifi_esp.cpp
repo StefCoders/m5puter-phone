@@ -1,4 +1,5 @@
 #ifdef ESP_PLATFORM
+#include "esp_sntp.h"
 #include "wifi.h"
 #include <WiFi.h>
 #include <atomic>
@@ -100,11 +101,14 @@ bool ensure() {
     if (!ok) { powerOff(); st = Failed; return false; }
     { std::lock_guard<std::mutex> g(listLock); name = list[0].ssid; }
     st = On;
-    static uint32_t synced = 0;
-    if (!hal::epoch() || hal::ms() - synced > 12 * 3600000u) {
+    // Always get a real NTP fix on first connect: the soft-RTC seeds an
+    // approximate time at boot, which must not stop NTP from correcting it.
+    static bool ntpDone = false;
+    static uint32_t ntpAt = 0;
+    if (!ntpDone || hal::ms() - ntpAt > 6 * 3600000u) {
         configTime(0, 0, "pool.ntp.org", "time.google.com");
-        for (int i = 0; i < 60 && !hal::epoch(); i++) delay(100);
-        synced = hal::ms();
+        for (int i = 0; i < 80 && sntp_get_sync_status() != SNTP_SYNC_STATUS_COMPLETED; i++) delay(100);
+        if (sntp_get_sync_status() == SNTP_SYNC_STATUS_COMPLETED) { ntpDone = true; ntpAt = hal::ms(); }
     }
     touch();
     return true;
