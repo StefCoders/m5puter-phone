@@ -11,7 +11,7 @@ enum class Align : uint8_t { Left, Center, Right };
 
 class Gfx {
 public:
-    static constexpr int W = 240, H = 135, STRIP = 27;
+    static constexpr int W = 240, H = 135, STRIP = 15;
     bool begin(LovyanGFX* target);
 
     template <class F> void render(F&& draw) {
