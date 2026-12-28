@@ -1,0 +1,91 @@
+// Checks for the parts that do not need the device. Without arguments it runs
+// the built-in checks; the subcommands let scripts compare against other tools.
+#include <math.h>
+#include <string.h>
+#include <iostream>
+#include "../src/audio/source.h"
+#include "../src/core/tz.h"
+#include "../src/core/util.h"
+#include "../src/net/http.h"
+#include "../src/services/ics.h"
+
+static int failed = 0;
+#define CHECK(x) do { if (!(x)) { failed++; printf("FAILED line %d: %s\n", __LINE__, #x); } } while (0)
+
+static std::vector<Event> parse(const std::string& body, int64_t from, int64_t to, size_t step = 7) {
+    std::string s = "BEGIN:VCALENDAR\r\n" + body + "END:VCALENDAR\r\n";
+    IcsReader r(from, to, 0, 500);
+    for (size_t i = 0; i < s.size(); i += step) r.feed(s.data() + i, std::min(step, s.size() - i));
+    return r.finish();
+}
+static int64_t utc(int y, int mo, int d, int h = 0, int mi = 0) { Civil c; c.year = y; c.month = mo; c.day = d; c.hour = h; c.min = mi; return tz::secondsOf(c); }
+
+static void unit() {
+    const char* uk = tz::posixFor("Europe/London"); const char* ro = tz::posixFor("Europe/Bucharest"); const char* syd = tz::posixFor("Australia/Sydney");
+    CHECK(tz::offsetAt(uk, utc(2026, 7, 1)) == 3600 && tz::offsetAt(uk, utc(2026, 12, 28)) == 0);
+    CHECK(tz::offsetAt(uk, utc(2026, 3, 29, 0, 59)) == 0 && tz::offsetAt(uk, utc(2026, 3, 29, 1, 0)) == 3600);
+    CHECK(tz::offsetAt(uk, utc(2026, 10, 25, 0, 59)) == 3600 && tz::offsetAt(uk, utc(2026, 10, 25, 1, 0)) == 0);
+    CHECK(tz::offsetAt(ro, utc(2026, 7, 1)) == 10800 && tz::offsetAt(syd, utc(2026, 1, 1)) == 39600 && tz::offsetAt(syd, utc(2026, 7, 1)) == 36000);
+    CHECK(tz::civilOf(utc(2026, 12, 28)).weekday == 1);
+    CHECK(tz::civilOf(-1).year == 1969 && tz::civilOf(-1).sec == 59);
+
+    // A weekly event keeps its wall-clock time across the clock change.
+    auto e = parse("BEGIN:VEVENT\r\nUID:a\r\nDTSTART;TZID=Europe/London:20261015T090000\r\nDTEND;TZID=Europe/London:20261015T100000\r\nRRULE:FREQ=WEEKLY\r\nSUMMARY:Long\r\n  title\\, folded\r\nEND:VEVENT\r\n", utc(2026, 10, 20), utc(2026, 10, 31));
+    CHECK(e.size() == 2 && e[0].start == utc(2026, 10, 22, 8) && e[1].start == utc(2026, 10, 29, 9) && e[0].title == "Long title, folded");
+    // Moved and cancelled occurrences, and EXDATE.
+    e = parse("BEGIN:VEVENT\r\nUID:b\r\nDTSTART:20261201T100000Z\r\nDTEND:20261201T110000Z\r\nRRULE:FREQ=DAILY;COUNT=5\r\nEXDATE:20261202T100000Z\r\nSUMMARY:S\r\nEND:VEVENT\r\n"
+              "BEGIN:VEVENT\r\nUID:b\r\nRECURRENCE-ID:20261203T100000Z\r\nDTSTART:20261203T150000Z\r\nDTEND:20261203T160000Z\r\nSUMMARY:Moved\r\nEND:VEVENT\r\n"
+              "BEGIN:VEVENT\r\nUID:b\r\nRECURRENCE-ID:20261204T100000Z\r\nDTSTART:20261204T100000Z\r\nSTATUS:CANCELLED\r\nEND:VEVENT\r\n", utc(2026, 11, 1), utc(2027, 1, 1));
+    CHECK(e.size() == 3 && e[1].title == "Moved" && e[1].start == utc(2026, 12, 3, 15) && e[2].start == utc(2026, 12, 5, 10));
+    // An alarm inside an event must not overwrite its fields.
+    e = parse("BEGIN:VEVENT\r\nUID:c\r\nDTSTART;VALUE=DATE:20261231\r\nSUMMARY:Real\r\nBEGIN:VALARM\r\nSUMMARY:Alarm\r\nDURATION:PT5M\r\nEND:VALARM\r\nEND:VEVENT\r\n", utc(2026, 12, 1), utc(2027, 1, 5));
+    CHECK(e.size() == 1 && e[0].title == "Real" && e[0].allDay && e[0].end - e[0].start == 86400);
+    CHECK(parse("garbage\r\nBEGIN:VEVENT\r\nDTSTART:xx\r\nRRULE:FREQ=\r\nEND:VEVENT\r\nEND:VEVENT\r\nDTSTART:\r\n", 0, 1).empty());
+
+    IcyFilter f;
+    std::string s = "AAAA";
+    std::string m = "StreamTitle='It's \xE9t\xE9 - Song';StreamUrl='';"; m.resize((m.size() + 15) / 16 * 16);
+    s += (char)(m.size() / 16) + m + "BBBB" + std::string(1, '\0') + "CCCC" + std::string(1, '\0');
+    for (size_t step : {1u, 3u, 100u}) {
+        f = IcyFilter(); f.reset(4);
+        std::string out, t;
+        for (size_t i = 0; i < s.size(); i += step) { std::string c = s.substr(i, step); int n = f.feed((uint8_t*)&c[0], c.size()); out += c.substr(0, n); }
+        CHECK(out == "AAAABBBBCCCC" && f.takeTitle(t) && t == "It's \xC3\xA9t\xC3\xA9 - Song" && !f.takeTitle(t));
+    }
+    CHECK(util::naturalCompare("Track 2", "track 10") < 0 && util::naturalCompare("a", "B") < 0);
+    CHECK(util::validUtf8("P\xC4\x83""durea") && !util::validUtf8("\xE9t") && util::validUtf8("ok\xC8\x99"));
+    std::string cut = "ab\xC8\x99"; util::utf8Truncate(cut, 3); CHECK(cut == "ab");
+    CHECK(util::clock(3753000) == "1:02:33" && util::clock(187000) == "3:07");
+}
+int main(int argc, char** argv) {
+    std::string cmd = argc > 1 ? argv[1] : "";
+    if (cmd == "ics") {                    // ics <file> <from> <to> [zone]
+        if (argc > 5) tz::setLocal(argv[5]);
+        IcsReader r(atoll(argv[3]), atoll(argv[4]), 0, 100000);
+        FILE* f = fopen(argv[2], "rb");
+        char b[113]; size_t n;
+        while ((n = fread(b, 1, sizeof b, f)) > 0) r.feed(b, n);
+        for (auto& e : r.finish()) printf("%lld %lld %s\n", (long long)e.start, (long long)e.end, e.title.c_str());
+    } else if (cmd == "demux") {           // demux <in> <out> [seek ms]
+        std::string err;
+        auto s = FileSource::open(argv[2], err);
+        if (!s) { printf("error: %s\n", err.c_str()); return 1; }
+        printf("codec=%d ms=%u title=%s artist=%s\n", (int)s->codec, (unsigned)s->durationMs, s->title.c_str(), s->artist.c_str());
+        if (argc > 4) printf("seek=%lld\n", (long long)s->seek(atoi(argv[4])));
+        FILE* o = fopen(argv[3], "wb");
+        uint8_t b[777]; int n;
+        while ((n = s->read(b, sizeof b)) > 0) fwrite(b, 1, n, o);
+        fclose(o);
+    } else if (cmd == "http") {
+        Http h;
+        h.timeoutMs = 2000;
+        for (int i = 2; i < argc; i++) {
+            std::string body;
+            bool ok = h.get(argv[i], {{"Icy-MetaData", "1"}, {"Authorization", "x"}});
+            bool all = ok && h.readAll(body, 1 << 20);
+            printf("%d %d %d %zu %08x %s\n", ok, all, h.status(), body.size(), (unsigned)util::hash(body), h.error().c_str());
+        }
+    } else { unit(); printf(failed ? "%d checks failed\n" : "all checks passed\n", failed); }
+    fflush(stdout);
+    _Exit(failed ? 1 : 0);
+}

@@ -1,0 +1,98 @@
+name: Build
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+    paths-ignore: ["**.md", "docs/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PIO_CORE: https://github.com/pioarduino/platformio-core/archive/refs/tags/v6.1.19.zip
+
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ hashFiles('platformio.ini') }}
+      - name: Install PlatformIO
+        run: pip install "$PIO_CORE"
+      - name: Compile
+        run: |
+          case "$GITHUB_REF" in
+            refs/tags/v*) version="${GITHUB_REF_NAME#v}" ;;
+            *) version="dev-${GITHUB_SHA::7}" ;;
+          esac
+          sed -i "s/#define M5PUTER_VERSION .*/#define M5PUTER_VERSION \"$version\"/" src/core/version.h
+          pio run
+      - name: Collect the .bin files
+        run: |
+          mkdir dist
+          cp .pio/build/cardputer-adv/firmware.bin         dist/m5puter-launcher.bin
+          cp .pio/build/cardputer-adv/firmware.factory.bin dist/m5puter-full.bin
+          (cd dist && sha256sum *.bin > SHA256SUMS.txt && cat SHA256SUMS.txt && ls -l)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: m5puter-firmware
+          path: dist/
+
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Install tools and libraries
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libsdl2-dev cmake
+          for lib in m5stack/M5GFX@0.3.2 bblanchon/ArduinoJson@v7.4.2; do
+            repo="${lib%@*}"
+            git clone -q --depth 1 --branch "${lib#*@}" "https://github.com/$repo" ".pio/libdeps/cardputer-adv/${repo#*/}"
+          done
+      - name: Run the tests and render every screen
+        run: sim/demo.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: sim/shots/*.png
+
+  # Tags become releases; the main branch keeps one rolling "latest" pre-release.
+  release:
+    needs: [firmware, checks]
+    if: github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: m5puter-firmware
+          path: dist
+      - name: Publish
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            gh release create "$GITHUB_REF_NAME" dist/* --title "m5puter $GITHUB_REF_NAME" --generate-notes
+          else
+            gh release delete latest --yes --cleanup-tag || true
+            gh release create latest dist/* --prerelease --target "$GITHUB_SHA" --title "Latest build" --notes "Built from ${GITHUB_SHA::7} on main."
+          fi

@@ -1,0 +1,129 @@
+#include "gfx.h"
+#include "font_data.h"
+#include "../core/util.h"
+
+// VLWfont normally builds its glyph tables in RAM; these point at flash instead.
+struct FlashFont : public lgfx::VLWfont {
+    lgfx::PointerWrapper file;
+    void use(const FontInfo& f) {
+        file.set(f.data, f.size);
+        _fontData = &file;
+        gCount = f.count;
+        gUnicode = const_cast<uint16_t*>(f.code);
+        gWidth = const_cast<uint8_t*>(f.width);
+        gxAdvance = const_cast<uint8_t*>(f.advance);
+        gdX = const_cast<int8_t*>(f.dx);
+        gBitmap = const_cast<uint32_t*>(f.offset);
+        ascent = f.ascent; descent = f.descent; maxAscent = f.up; maxDescent = f.down;
+        yAdvance = f.up + f.down;
+        spaceWidth = f.advance[0];
+        _fontLoaded = true;
+    }
+};
+static FlashFont vlw[4];
+
+bool Gfx::begin(LovyanGFX* target) {
+    _target = target;
+    static const FontInfo* const info[4] = {&font_small_info, &font_body_info, &font_bold_info, &font_huge_info};
+    for (int i = 0; i < 4; i++) vlw[i].use(*info[i]);
+    _s.setColorDepth(16);
+    if (!_s.createSprite(W, STRIP)) return false;
+    _s.setTextWrap(false);
+    return true;
+}
+int Gfx::lineHeight(Font f) { static const int h[4] = {14, 18, 18, 46}; return h[(int)f]; }
+
+void Gfx::rect(int x, int y, int w, int h, uint32_t c) { if (visible(y, h) && w > 0) _s.fillRect(x, y - _oy, w, h, c); }
+void Gfx::rrect(int x, int y, int w, int h, int r, uint32_t c) {
+    if (visible(y, h) && w > 0) _s.fillSmoothRoundRect(x, y - _oy, w, h, r, c);
+}
+void Gfx::gradient(int x, int y, int w, int h, int r, uint32_t a, uint32_t b) {
+    if (!visible(y, h) || w <= 0) return;
+    if (r * 2 > w) r = w / 2;
+    int cx, cy, cw, ch;
+    { int32_t l, t, ww, hh; _s.getClipRect(&l, &t, &ww, &hh); cx = l; cy = t; cw = ww; ch = hh; }
+    // Tint an anti-aliased shape column by column.
+    for (int i = 0; i < w; i += 2) {
+        int cl = x + i, cr = cl + 2;
+        if (cl < cx) cl = cx;
+        if (cr > cx + cw) cr = cx + cw;
+        if (cr > x + w) cr = x + w;
+        if (cr <= cl) continue;
+        _s.setClipRect(cl, cy, cr - cl, ch);
+        uint32_t col = theme::mix(a, b, i * 100 / w);
+        if (i < r || i + 2 > w - r) _s.fillSmoothRoundRect(x, y - _oy, w, h, r, col);
+        else _s.fillRect(cl, y - _oy, cr - cl, h, col);
+    }
+    _s.setClipRect(cx, cy, cw, ch);
+}
+void Gfx::circle(int x, int y, int r, uint32_t c) { if (visible(y - r, 2 * r + 1)) _s.fillSmoothCircle(x, y - _oy, r, c); }
+
+void Gfx::icon(int x, int y, Icon i, uint32_t c, int size) {
+    if (i == Icon::None || !visible(y, size)) return;
+    const uint8_t* a = size == 22 ? icons_22[(int)i - 1] : icons_14[(int)i - 1];
+    int32_t cx, cy, cw, ch;
+    _s.getClipRect(&cx, &cy, &cw, &ch);
+    auto* buf = (lgfx::swap565_t*)_s.getBuffer();
+    int cr = c >> 16 & 255, cg = c >> 8 & 255, cb = c & 255;
+    for (int py = 0; py < size; py++) {
+        int sy = y - _oy + py;
+        if (sy < cy || sy >= cy + ch) continue;
+        for (int px = 0; px < size; px++) {
+            int sx = x + px;
+            if (sx < cx || sx >= cx + cw) continue;
+            int n = py * size + px, v = (n & 1) ? a[n >> 1] & 15 : a[n >> 1] >> 4;
+            if (!v) continue;
+            auto& p = buf[sy * W + sx];
+            p.set(p.R8() + (cr - p.R8()) * v / 15, p.G8() + (cg - p.G8()) * v / 15, p.B8() + (cb - p.B8()) * v / 15);
+        }
+    }
+}
+
+int Gfx::charWidth(uint32_t cp, Font f) {
+    uint16_t g;
+    auto& font = vlw[(int)f];
+    if (cp >= 32 && cp < 127 && f != Font::Huge) return font.gxAdvance[cp - 32];      // tables start with ASCII
+    return cp < 0x10000 && font.getUnicodeIndex(cp, &g) ? font.gxAdvance[g] : 0;
+}
+int Gfx::width(const std::string& s, Font f) {
+    int w = 0;
+    for (size_t i = 0; i < s.size(); i = util::utf8Next(s, i)) w += charWidth(util::utf8At(s, i), f);
+    return w;
+}
+int Gfx::text(int x, int y, const std::string& s, Font f, uint32_t c, Align a) {
+    int w = width(s, f);
+    if (a == Align::Center) x -= w / 2;
+    if (a == Align::Right) x -= w;
+    if (!visible(y - 2, lineHeight(f) + 6)) return w;
+    auto& font = vlw[(int)f];
+    _s.setFont(&font);
+    _s.setTextColor(c);
+    _s.setTextDatum(textdatum_t::top_left);
+    int pad = f == Font::Huge ? 0 : (lineHeight(f) - font.ascent) / 2;
+    int ty = y + pad - (font.maxAscent - font.ascent) - _oy;
+    // Characters the font lacks (emoji and so on) are skipped instead of drawn as boxes.
+    std::string run;
+    int cx = x;
+    for (size_t i = 0; i < s.size();) {
+        size_t n = util::utf8Next(s, i);
+        if (charWidth(util::utf8At(s, i), f)) run.append(s, i, n - i);
+        i = n;
+    }
+    if (!run.empty()) _s.drawString(run.c_str(), cx, ty);
+    return w;
+}
+int Gfx::textFit(int x, int y, int maxW, const std::string& s, Font f, uint32_t c, Align a) {
+    if (width(s, f) <= maxW) return text(x, y, s, f, c, a);
+    int room = maxW - charWidth(0x2026, f), w = 0;
+    size_t i = 0;
+    while (i < s.size()) {
+        int cw = charWidth(util::utf8At(s, i), f);
+        if (w + cw > room) break;
+        w += cw;
+        i = util::utf8Next(s, i);
+    }
+    while (i > 0 && s[i - 1] == ' ') i--;
+    return text(x, y, s.substr(0, i) + "\xE2\x80\xA6", f, c, a);
+}
+void Gfx::clip(int x, int y, int w, int h) { _s.setClipRect(x, y - _oy, w, h); }
+void Gfx::unclip() { _s.clearClipRect(); }

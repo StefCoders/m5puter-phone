@@ -1,0 +1,27 @@
+# Runs the real UI and app code on a PC, with fake hardware.
+#   cmake -B sim/build sim && cmake --build sim/build -j && sim/build/sim
+cmake_minimum_required(VERSION 3.16)
+project(m5puter_sim CXX C)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_BUILD_TYPE Debug)
+set(LIBS ${CMAKE_SOURCE_DIR}/../.pio/libdeps/cardputer-adv CACHE PATH "Folder with M5GFX and ArduinoJson (pio pkg install)")
+find_package(SDL2 REQUIRED)
+find_package(Threads REQUIRED)
+file(GLOB GFX ${LIBS}/M5GFX/src/M5GFX.cpp ${LIBS}/M5GFX/src/lgfx/v1/*.cpp ${LIBS}/M5GFX/src/lgfx/v1/misc/*.cpp
+     ${LIBS}/M5GFX/src/lgfx/v1/panel/Panel_Device.cpp ${LIBS}/M5GFX/src/lgfx/v1/panel/Panel_FrameBufferBase.cpp
+     ${LIBS}/M5GFX/src/lgfx/v1/platforms/sdl/*.cpp ${LIBS}/M5GFX/src/lgfx/Fonts/efont/*.c ${LIBS}/M5GFX/src/lgfx/Fonts/IPA/*.c ${LIBS}/M5GFX/src/lgfx/utility/*.c)
+add_library(gfx STATIC ${GFX})
+target_include_directories(gfx PUBLIC ${LIBS}/M5GFX/src ${SDL2_INCLUDE_DIRS})
+target_compile_definitions(gfx PUBLIC M5GFX_BOARD=board_M5Cardputer)
+target_compile_options(gfx PRIVATE -w)
+target_link_libraries(gfx PUBLIC ${SDL2_LIBRARIES} Threads::Threads)
+file(GLOB_RECURSE APP ../src/*.cpp)
+add_library(app STATIC ${APP} fakes.cpp)
+target_include_directories(app PUBLIC ${LIBS}/ArduinoJson/src ../src)
+target_compile_options(app PRIVATE -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -fsanitize=address,undefined)
+target_link_options(app PUBLIC -fsanitize=address,undefined)
+target_link_libraries(app PUBLIC gfx)
+add_executable(sim sim.cpp)
+target_link_libraries(sim app)
+add_executable(tests tests.cpp)
+target_link_libraries(tests app)

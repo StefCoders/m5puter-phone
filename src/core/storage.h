@@ -1,0 +1,23 @@
+// Files live on the microSD card, or in the chip's own flash when there is no
+// card. Plain stdio is used everywhere; these helpers only add the mount point.
+#pragma once
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace storage {
+bool begin();
+bool onCard();
+bool available();
+void setRoot(const std::string& r, bool card);
+std::string path(const std::string& p);               // "/Notes" -> "/sd/Notes"
+
+bool exists(const std::string& p);
+void makeDirs(const std::string& p);
+bool readAll(const std::string& p, std::string& out, size_t maxBytes);
+bool writeAll(const std::string& p, const std::string& data);   // via a temporary file
+void eachLine(const std::string& p, const std::function<void(const std::string&)>& fn);
+bool remove(const std::string& p);
+struct Entry { std::string name; bool dir; };
+std::vector<Entry> list(const std::string& p, size_t maxEntries);
+}

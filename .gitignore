@@ -1,0 +1,4 @@
+.pio/
+sim/build/
+sim/shots/
+__pycache__/

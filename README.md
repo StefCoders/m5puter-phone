@@ -1,170 +1,110 @@
-# BROKEN SIGNAL
+# m5puter
 
-Audio player and web radio for the **M5Stack Cardputer ADV**. Plays MP3 and M4A files with folder navigation, and streams internet radio stations (MP3) over WiFi.
+A small phone-style system for the **M5Stack Cardputer ADV**: music, internet radio, calendar, notes and Discord.
 
-![Screenshot](images/BrokenSignal.png)
+![Screens](docs/screens.png)
 
----
+It started as a fork of [Broken Signal](https://github.com/MarcoRR/BrokenSignal) by MarcoRR and has since been rewritten as separate modules.
 
-## Features
+## Install
 
-- **Help overlay** — press H at any time, context-aware for current mode
-- **MP3 and M4A (AAC-LC) playback** — native iTunes M4A support via a custom MP4 demuxer, no conversion needed
-- **Web radio streaming** — press W to switch to radio mode and stream internet stations (MP3) over WiFi
-- **Folder navigation** — full subfolder tree under `/Music/`, with lazy scanning so startup is instant
-- **Large folder support** — folders with 200+ tracks paginated in pages of 25
-- **Five themes** — switch live with keys 1–5, applied consistently across both player and radio UI
-- **Repeat modes** — off / one / all
-- **Shuffle**
-- **Recent tracks** — virtual folder showing the last 10 played
-- **Persistent settings** — theme, volume, repeat, and shuffle saved to `/Music/settings.cfg` between reboots
-- **Screen off** — option to turn off display power while audio continues
+Get the files from [Releases](../../releases), or from the latest run under [Actions](../../actions).
 
----
+| File | Use it with |
+|---|---|
+| `m5puter-launcher.bin` | [M5Launcher](https://github.com/bmorcelli/Launcher): copy it to the microSD card and install |
+| `m5puter-full.bin` | A browser or esptool: write it at address `0x0` |
 
-## Themes
+To flash over USB, open [Espressif's web flasher](https://espressif.github.io/esptool-js/) in Chrome or Edge, connect, and write `m5puter-full.bin` at `0x0`. If the device does not show up, switch it off, hold the **G0** button, plug in USB, then let go.
 
-| Key | Name | Palette |
-|-----|------|---------|
-| `1` | Neon Noir | Magenta + cyan on dark background |
-| `2` | Glitch Terminal | Phosphor green CRT, amber accents |
-| `3` | Corpo Chrome | Gold + chrome on dark slate |
-| `4` | Miami Vice | Hot pink + turquoise on dark navy |
-| `5` | Ash | Monochrome white-on-black |
+This replaces what is on the device. You can restore the M5Stack firmware with M5Burner.
 
-There are a few **screenshots** the bottom of this readme.
+## Apps
 
----
+| App | What it does |
+|---|---|
+| **Music** | MP3, M4A, AAC, HE-AAC v1 and v2, FLAC and WAV from `/Music`. Tags, seeking, shuffle, repeat, recent tracks. |
+| **Radio** | MP3 and AAC / HE-AAC streams, M3U and PLS links, song titles, automatic reconnect. |
+| **Calendar** | Up to three ICS links plus `.ics` files on the card. Agenda and month views, repeating events, time zones. Works offline once updated. |
+| **Notes** | Plain `.txt` files in `/Notes`, saved as you type. |
+| **Discord** | Read and send messages in server channels through your own bot. |
+| **Settings** | Wi-Fi, five themes, brightness, sleep times, time zone. |
 
-## Controls
+## Keys
 
-### Music player
+The orange arrows on `;` `,` `.` `/` move around. While typing, hold **Fn** for arrows.
 
 | Key | Action |
-|-----|--------|
-| `;` / `.` | Cursor up / down |
-| `ENTER` | Open folder · Play track · Press again to stop |
-| `DEL` | Back to parent folder |
-| `SPACE` | Pause / Resume |
-| `,` | Prev track (playing) · Prev page / parent folder (browsing) |
-| `/` | Next track (playing) · Next page (browsing) |
-| `+` / `=` | Volume up |
-| `-` | Volume down |
-| `R` | Cycle repeat mode (off → one → all) |
-| `S` | Toggle shuffle |
-| `W` | Switch to web radio mode |
-| `O` | Screen on / off |
-| `H` | Help overlay |
-| `1`–`5` | Switch theme |
+|---|---|
+| Enter / Del | Open / back |
+| Esc (top left) | Home |
+| H | Keys for the current app |
+| `-` `=` | Volume (with Fn while typing) |
+| Side button (G0) | Screen on / off |
 
-### Web radio
+## Setup
 
-| Key | Action |
-|-----|--------|
-| `;` / `.` | Cursor up / down the station list |
-| `ENTER` / `SPACE` | Play selected station · Press again to stop |
-| `A` | Add station — prompts for URL then name |
-| `X` | Remove selected station (with confirmation) |
-| `+` / `=` | Volume up |
-| `-` | Volume down |
-| `W` / `DEL` | Return to music player |
-| `O` | Screen on / off |
-| `H` | Help overlay |
-| `1`–`5` | Switch theme |
+Use a FAT32 microSD card. Everything except Music also works without one.
 
-### WiFi overlay
-
-When no saved credentials are found, a network list appears automatically.
-
-| Key | Action |
-|-----|--------|
-| `;` / `.` | Scroll network list |
-| `ENTER` | Select network · prompts for password |
-| `DEL` | Cancel / dismiss |
-
----
-
-## Hardware
-
-- **M5Stack Cardputer ADV**
-- **MicroSD card**
-
----
-
-## SD Card Layout
+Wi-Fi is set up on the device the first time something needs it. Long links are easier to add on a computer, in `phone/settings.txt` on the card:
 
 ```
-SD/
-└── Music/
-    ├── track.mp3
-    ├── track.m4a
-    ├── settings.cfg           ← theme, volume, repeat, shuffle (auto-created)
-    ├── _radio/
-    │   ├── webradio.cfg       ← saved station list (auto-created)
-    │   └── wifi.cfg           ← WiFi credentials (auto-created on first connect)
-    └── Album Folder/
-        ├── 01 - Track.mp3
-        └── 02 - Track.m4a
+ics1=https://calendar.google.com/calendar/ical/.../basic.ics
+ics2=webcal://...
+discord_token=...
+timezone=Europe/London
 ```
 
-Subfolders nest to any depth. The `_radio/` folder is automatically skipped by the music scanner. All config files are created automatically by the app; you do not need to create them manually.
+**Google Calendar:** Settings → your calendar → *Integrate calendar* → *Secret address in iCal format*.
 
----
+**Discord:**
+1. Create an application at <https://discord.com/developers/applications> and open its **Bot** page.
+2. Turn on **Message Content Intent**, then reset and copy the token.
+3. Under OAuth2, make an invite link with the `bot` scope and the *View Channels*, *Send Messages* and *Read Message History* permissions, and add the bot to your server.
 
-## Installation from .bin
+Messages you send appear under the bot's name. Bots cannot open your personal DMs.
 
-### M5Launcher
-Download the .bin from releases, copy to your sd card and install it via [M5 Launcher](https://github.com/bmorcelli/Launcher)
-Or browse the OTA repository and search for "Broken Signal"
+> The card holds your Wi-Fi password, calendar links and bot token as plain text. Treat it like a key.
 
-### M5Burner
-Available on M5Burner
+## Good to know
 
-## Build and upload via Arduino IDE
+- The ADV has one speaker and a mono codec, so stereo is mixed down, including HE-AAC v2.
+- HE-AAC over **https** may play at reduced quality, because encryption uses the memory the decoder needs. Use the station's `http` link if it has one.
+- HLS (`.m3u8`) and Ogg streams are not supported.
+- The clock is set over Wi-Fi and is lost when the battery switch is off.
 
-### Dependencies
+## Battery
 
-Install both libraries via the Arduino Library Manager or the links below:
+Wi-Fi is only on while in use. The screen dims and then turns off, the amplifier powers down after three silent seconds, and the processor slows down when idle. With the screen off and nothing playing the chip sleeps until a key is pressed, and after an hour it switches off completely (any key starts it again). Sleep is disabled while connected to a computer.
 
-| Library | Source |
-|---------|--------|
-| M5Cardputer | https://github.com/m5stack/M5Cardputer |
-| ESP8266Audio | https://github.com/earlephilhower/ESP8266Audio |
+## Build
 
-### Board setup
+```
+pip install https://github.com/pioarduino/platformio-core/archive/refs/tags/v6.1.19.zip
+pio run              # compile
+pio run -t upload    # compile and flash
+```
 
-1. In Arduino IDE, add the ESP32 board package from Espressif
-2. Select **M5Stack Cardputer** as the target board
-3. Set **Partition Scheme** to one with enough app space (e.g. *Huge APP*)
+GitHub Actions builds every push. Pushes to `main` update the *Latest build* release, and a tag such as `v2.0.0` creates a numbered one.
 
-### Flash
+### Layout
 
-1. Clone or download this repo
-2. Open `BrokenSignal.ino` in Arduino IDE
-3. Connect the Cardputer via USB-C
-4. Upload
+| Folder | Contents |
+|---|---|
+| `src/apps` | One file per app |
+| `src/core` | Shell (navigation, dialogs, power), settings, storage, time zones |
+| `src/ui` | Drawing, themes, widgets, generated fonts and icons |
+| `src/audio` | File parsing, decoder, player |
+| `src/net` | Wi-Fi, HTTP, background jobs |
+| `src/services` | Calendar, Discord, stations, music queue |
+| `src/hal` | Cardputer ADV hardware |
+| `sim` | The same UI on a PC: `sim/demo.sh` runs the tests and saves screenshots |
 
----
+To add an app, subclass `App` from `src/core/shell.h` and list it in `src/core/boot.cpp`.
 
-## Screenshots
-<img src="images/cardputer.png" width="400" height="242" vspace="10">
-<img src="images/theme2.png" width="400" height="242" vspace="10">
-<img src="images/theme3.png" width="400" height="242" vspace="10">
-<img src="images/theme4.png" width="400" height="242" vspace="10">
+## Credits
 
-
----
-
-## Technical notes
-
-**M4A playback** — The player includes a bespoke MP4 container demuxer (`AudioFileSourceM4A`) that parses the `moov` atom tree, extracts the AAC sample table, and streams frames with ADTS headers prepended for `AudioGeneratorAAC`. Duration reading uses an end-of-file first strategy to avoid walking the FAT chain past large `mdat` blocks.
-
----
-
-## License
-
-AI models were heavily used to create this code. You may want to hire a team of lawyers to determine what kind of licence it ends up falling under. If you do, let me know — I genuinely have no clue.
-
-As for my personal preference: simply mention the name of this repository and link back to it if you reuse or redistribute this code.
-
-Thanks to [earlephilhower](https://github.com/earlephilhower/ESP8266Audio/tree/master) for the audio library that made this possible.
+- [Broken Signal](https://github.com/MarcoRR/BrokenSignal) by MarcoRR, the original player
+- [M5GFX and M5Unified](https://github.com/m5stack) (MIT), [ArduinoJson](https://arduinojson.org) (MIT)
+- [esp_audio_codec](https://github.com/espressif/esp-adf-libs) by Espressif, for use on Espressif chips only
+- [Inter](https://rsms.me/inter/) (OFL) and [Lucide](https://lucide.dev) icons (ISC)

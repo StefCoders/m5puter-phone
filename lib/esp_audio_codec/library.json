@@ -1,0 +1,1 @@
+{"name":"esp_audio_codec","platforms":"espressif32","version":"2.7.0","build":{"includeDir":"include","srcDir":"src","flags":["-Iinclude","-Iinclude/decoder","-Iinclude/decoder/impl","-Iinclude/simple_dec","-Iinclude/simple_dec/impl"],"extraScript":"link.py"}}

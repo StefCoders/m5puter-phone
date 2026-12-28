@@ -1,0 +1,114 @@
+// Fake hardware for the PC build: a scripted keyboard, a clock that only moves
+// when told to, a player that pretends, and plain POSIX sockets.
+#include "fakes.h"
+#include <arpa/inet.h>
+#include <deque>
+#include <netdb.h>
+#include <poll.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#include "../src/audio/player.h"
+#include "../src/audio/source.h"
+#include "../src/core/storage.h"
+#include "../src/core/util.h"
+#include "../src/net/http.h"
+#include "../src/net/wifi.h"
+
+namespace sim {
+static std::deque<Key> keys;
+static uint32_t now = 1000;
+static int64_t epoch0 = 0;
+bool wifiSaved = true;
+int wifiState = wifi::Off;
+static LGFX_Sprite* fb() { static LGFX_Sprite* s = [] { auto* p = new LGFX_Sprite; p->setColorDepth(16); p->createSprite(240, 135); return p; }(); return s; }
+void press(const Key& k) { keys.push_back(k); }
+bool pending() { return !keys.empty(); }
+void advance(uint32_t ms) { now += ms; }
+void setEpoch(int64_t t) { epoch0 = t - now / 1000; }
+void savePng(const std::string& path) {
+    size_t len = 0;
+    void* p = fb()->createPng(&len, 0, 0, 240, 135);
+    if (FILE* f = fopen(path.c_str(), "wb")) { fwrite(p, 1, len, f); fclose(f); }
+    free(p);
+}
+}
+namespace hal {
+void begin() {}
+uint32_t ms() { return sim::now; }
+int64_t epoch() { return sim::epoch0 ? sim::epoch0 + sim::now / 1000 : 0; }
+LovyanGFX& screen() { return *sim::fb(); }
+void brightness(uint8_t) {}
+void screenSleep(bool) {}
+void waitInput(uint32_t) { sim::now += 20; }
+bool nextKey(Key& k, bool) { if (sim::keys.empty()) return false; k = sim::keys.front(); sim::keys.pop_front(); return true; }
+bool keyHeld() { return false; }
+int batteryPercent() { return 82; }
+bool usbHost() { return false; }
+uint32_t freeHeap() { return 180000; }
+uint32_t largestBlock() { return 120000; }
+void cpuMhz(int) {}
+void lightSleep(uint32_t) {}
+void deepSleep() {}
+void lockI2c() {}
+void unlockI2c() {}
+}
+namespace wifi {
+static std::vector<std::string> nets = {"Home Wi-Fi"};
+void begin() {}
+void tick() {}
+State state() { return (State)sim::wifiState; }
+bool active() { return sim::wifiState == On; }
+std::string ssid() { return sim::wifiState == On ? nets[0] : ""; }
+bool hasSaved() { return sim::wifiSaved; }
+std::vector<std::string> saved() { return sim::wifiSaved ? nets : std::vector<std::string>(); }
+bool ensure() { sim::wifiState = On; return true; }
+std::vector<Network> scan() { return {{"Home Wi-Fi", -50, true}, {"BT-Hub6-X2F9", -61, true}, {"Cafe Free Wi-Fi", -70, false}, {"DIRECT-printer", -80, true}}; }
+void hold(int, bool) {}
+void touch() {}
+void save(const std::string& s, const std::string&) { nets = {s}; sim::wifiSaved = true; }
+void forget(const std::string&) { sim::wifiSaved = false; }
+}
+namespace player {
+static Status st;
+static uint32_t last = 0;
+void begin() {}
+void tick() {
+    uint32_t d = hal::ms() - last; last = hal::ms();
+    if (st.state == Playing) { st.positionMs += d; if (st.durationMs && st.positionMs >= st.durationMs) { st.state = Stopped; st.endedCount++; } }
+}
+void playFile(const std::string& p) {
+    uint32_t e = st.endedCount;
+    st = Status(); st.endedCount = e;
+    std::string err;
+    auto s = FileSource::open(storage::path(p), err);
+    if (!s) { st.state = Failed; st.error = err; return; }
+    st.state = Playing; st.title = s->title; st.artist = s->artist; st.durationMs = s->durationMs;
+    st.codec = s->codec == Codec::Mp3 ? "MP3 44.1 kHz" : s->codec == Codec::Flac ? "FLAC 44.1 kHz" : "HE-AAC v2 44.1 kHz";
+}
+void playUrl(const std::string&) { uint32_t e = st.endedCount; st = Status(); st.endedCount = e; st.stream = true; st.state = Playing; st.title = "Weightless Part 1"; st.artist = "Marconi Union"; st.codec = "HE-AAC v2 44.1 kHz"; }
+void stop() { uint32_t e = st.endedCount; st = Status(); st.endedCount = e; }
+void pause(bool on) { if (on && st.state == Playing) st.state = Paused; else if (!on && st.state == Paused) st.state = Playing; }
+void seekBy(int d) { int64_t p = (int64_t)st.positionMs + d; st.positionMs = p < 0 ? 0 : p; }
+void setVolume(int) {}
+Status status() { return st; }
+}
+class PosixSocket : public Socket {
+    int _fd = -1;
+public:
+    ~PosixSocket() override { close(); }
+    bool connect(const std::string& host, int port, bool tls) override {
+        if (tls) return false;
+        addrinfo hints = {}, *r = nullptr;
+        hints.ai_socktype = SOCK_STREAM; hints.ai_family = AF_INET;
+        if (getaddrinfo(host.c_str(), std::to_string(port).c_str(), &hints, &r)) return false;
+        _fd = socket(r->ai_family, r->ai_socktype, 0);
+        bool ok = ::connect(_fd, r->ai_addr, r->ai_addrlen) == 0;
+        freeaddrinfo(r);
+        return ok;
+    }
+    int read(char* b, int n, int t) override { pollfd p = {_fd, POLLIN, 0}; if (poll(&p, 1, t) <= 0) return 0; int r = recv(_fd, b, n, 0); return r > 0 ? r : -1; }
+    bool write(const char* d, size_t n) override { return send(_fd, d, n, MSG_NOSIGNAL) == (ssize_t)n; }
+    bool connected() override { char c; return _fd >= 0 && recv(_fd, &c, 1, MSG_PEEK | MSG_DONTWAIT) != 0; }
+    void close() override { if (_fd >= 0) ::close(_fd); _fd = -1; }
+};
+std::unique_ptr<Socket> Socket::create() { return std::unique_ptr<Socket>(new PosixSocket); }
