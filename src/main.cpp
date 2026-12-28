@@ -25,6 +25,8 @@ static void mountStorage() {
     if (!sdBus) sdBus = new SPIClass(busNum);
     sdBus->begin(kSck, kMiso, kMosi, kCs);
 
+    // Reset the card between attempts: a failed fast attempt wedges some cards so
+    // the slower retries fail too. Safe now that the card is on its own SPI host.
     for (uint32_t freq : {20000000u, 10000000u, 4000000u, 1000000u}) {
         if (SD.begin(kCs, *sdBus, freq, "/sd", 10)) {
             storage::setRoot("/sd", true);
@@ -33,7 +35,9 @@ static void mountStorage() {
             storage::setStatus(util::format("microSD (%s, %llu GB, %s)", t, (unsigned long long)gb, host));
             return;
         }
-        delay(20);
+        SD.end();
+        digitalWrite(kCs, HIGH);
+        delay(50);
     }
     // Still no card. Do NOT tear the bus down (it may be shared wiring) — just use flash.
     if (LittleFS.begin(true, "/flash", 10, "storage")) {
