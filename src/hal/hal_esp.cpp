@@ -44,7 +44,7 @@ void begin() {
     cfg.fallback_board = m5::board_t::board_M5CardputerADV;
     M5.begin(cfg);
     M5.Speaker.end();
-    M5.Display.setRotation(1);
+    M5.Display.setRotation(0);            // the library already turns the ADV panel to landscape
     M5.Display.fillScreen(0);
 
     keySignal = xSemaphoreCreateBinary();

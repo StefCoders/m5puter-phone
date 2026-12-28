@@ -13,6 +13,8 @@
 #include "../src/core/util.h"
 #include "../src/net/http.h"
 #include "../src/net/wifi.h"
+#include "../src/services/ble.h"
+#include "../src/hal/ir.h"
 
 namespace sim {
 static std::deque<Key> keys;
@@ -62,7 +64,8 @@ std::string ssid() { return sim::wifiState == On ? nets[0] : ""; }
 bool hasSaved() { return sim::wifiSaved; }
 std::vector<std::string> saved() { return sim::wifiSaved ? nets : std::vector<std::string>(); }
 bool ensure() { sim::wifiState = On; return true; }
-std::vector<Network> scan() { return {{"Home Wi-Fi", -50, true}, {"BT-Hub6-X2F9", -61, true}, {"Cafe Free Wi-Fi", -70, false}, {"DIRECT-printer", -80, true}}; }
+std::vector<Network> scan() { return {{"Home Wi-Fi", -48, true, 6, 3}, {"BT-Hub6-X2F9", -61, true, 1, 4}, {"VM8829471", -66, true, 11, 5}, {"Cafe Free Wi-Fi", -72, false, 6, 0}, {"eduroam", -77, true, 1, 6}, {"DIRECT-7a-HP", -81, true, 6, 3}, {"SKY9F2A1", -84, true, 11, 3}}; }
+const char* authName(uint8_t a) { static const char* n[] = {"Open","WEP","WPA","WPA2","WPA/2","WPA3","WPA2/3"}; return a < 7 ? n[a] : "Secured"; }
 void hold(int, bool) {}
 void touch() {}
 void save(const std::string& s, const std::string&) { nets = {s}; sim::wifiSaved = true; }
@@ -112,3 +115,24 @@ public:
     void close() override { if (_fd >= 0) ::close(_fd); _fd = -1; }
 };
 std::unique_ptr<Socket> Socket::create() { return std::unique_ptr<Socket>(new PosixSocket); }
+
+namespace ir { void send(const IrCode&) {} void sendSignal(const IrSignal&) {} }
+namespace ble {
+static std::vector<Device> all = {
+    {"Pixel 8", "6b:1f:2a:90:c4:de", -44, 1, "Google"},
+    {"Galaxy Buds2", "4c:87:19:ab:00:71", -52, 2, "Samsung"},
+    {"Mi Band 7", "e0:9f:2a:14:88:03", -61, 3, "Xiaomi"},
+    {"", "7c:64:56:0a:1d:ff", -66, 4, "Apple"},
+    {"Tile", "d1:55:a0:3e:9c:22", -74, 5, ""},
+    {"", "55:b2:cc:19:7f:40", -88, 0, ""},
+};
+static std::vector<Device> cur; static uint32_t start = 0; static int ver = 0;
+static void upd() { if (start && cur.empty() && hal::ms() - start >= 1200) { cur = all; ver++; } }
+void scan(int) { start = hal::ms(); cur.clear(); ver++; }
+void stop() {}
+bool scanning() { upd(); return start && hal::ms() - start < 1200; }
+const std::vector<Device>& devices() { upd(); return cur; }
+int version() { upd(); return ver; }
+bool supported() { return true; }
+std::string error() { return ""; }
+}

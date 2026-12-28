@@ -36,6 +36,7 @@ bool active() { return st == On || st == Connecting; }
 std::string ssid() { std::lock_guard<std::mutex> l(listLock); return st == On ? name : ""; }
 bool hasSaved() { std::lock_guard<std::mutex> l(listLock); return !nets.empty(); }
 std::vector<std::string> saved() { std::lock_guard<std::mutex> l(listLock); std::vector<std::string> v; for (auto& n : nets) v.push_back(n.ssid); return v; }
+const char* authName(uint8_t a) { switch (a) { case WIFI_AUTH_OPEN: return "Open"; case WIFI_AUTH_WEP: return "WEP"; case WIFI_AUTH_WPA_PSK: return "WPA"; case WIFI_AUTH_WPA2_PSK: return "WPA2"; case WIFI_AUTH_WPA_WPA2_PSK: return "WPA/2"; case WIFI_AUTH_WPA3_PSK: return "WPA3"; case WIFI_AUTH_WPA2_WPA3_PSK: return "WPA2/3"; default: return "Secured"; } }
 void touch() { usedAt = hal::ms(); }
 void hold(int who, bool on) { if (on) holds |= who; else holds &= ~who; touch(); }
 void save(const std::string& s, const std::string& p) {
@@ -71,7 +72,7 @@ std::vector<Network> scan() {
         std::string s = WiFi.SSID(i).c_str();
         bool have = s.empty();
         for (auto& o : out) have |= o.ssid == s;            // strongest first, so later copies are weaker
-        if (!have && out.size() < 20) out.push_back({s, (int)WiFi.RSSI(i), WiFi.encryptionType(i) != WIFI_AUTH_OPEN});
+        if (!have && out.size() < 24) out.push_back({s, (int)WiFi.RSSI(i), WiFi.encryptionType(i) != WIFI_AUTH_OPEN, (int)WiFi.channel(i), (uint8_t)WiFi.encryptionType(i)});
     }
     WiFi.scanDelete();
     if (!wasOn) { powerOff(); st = Off; }

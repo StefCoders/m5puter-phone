@@ -17,5 +17,5 @@ void bootApps() {
     wifi::begin();
     queue::begin();
     calendar::begin();
-    shell::begin({musicApp(), radioApp(), calendarApp(), notesApp(), discordApp(), settingsApp()}, homeScreen());
+    shell::begin({musicApp(), radioApp(), calendarApp(), notesApp(), discordApp(), toolsApp(), settingsApp()}, homeScreen());
 }

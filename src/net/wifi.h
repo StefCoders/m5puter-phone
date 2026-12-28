@@ -1,12 +1,14 @@
 // Wi-Fi is off unless something is using it, and turns itself off again.
 #pragma once
 #include <stdint.h>
+#include <stdint.h>
 #include <string>
 #include <vector>
 
 namespace wifi {
 enum State { Off, Connecting, On, Failed };
-struct Network { std::string ssid; int rssi; bool locked; };
+struct Network { std::string ssid; int rssi; bool locked; int channel = 0; uint8_t auth = 0; };
+const char* authName(uint8_t auth);
 
 void begin();                              // loads saved networks
 void tick();

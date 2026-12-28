@@ -7,6 +7,7 @@
 #include "../src/core/tz.h"
 #include "../src/core/util.h"
 #include "../src/net/http.h"
+#include "../src/services/ir_codes.h"
 #include "../src/services/ics.h"
 
 static int failed = 0;
@@ -56,6 +57,22 @@ static void unit() {
     CHECK(util::validUtf8("P\xC4\x83""durea") && !util::validUtf8("\xE9t") && util::validUtf8("ok\xC8\x99"));
     std::string cut = "ab\xC8\x99"; util::utf8Truncate(cut, 3); CHECK(cut == "ab");
     CHECK(util::clock(3753000) == "1:02:33" && util::clock(187000) == "3:07");
+
+    // IR waveforms (the device only transmits these, so they are checked here).
+    IrSignal nec = ir::encode({IrProto::Nec, 0x04, 0x08});
+    CHECK(nec.carrierHz == 38000 && nec.us.size() == 67 && nec.us[0] == 9000 && nec.us[1] == 4500);
+    CHECK(nec.us[2] == 560 && nec.us[3] == 560 && nec.us[7] == 1690 && nec.us.back() == 560);   // address bit2 of 0x04 is a 1
+    IrSignal necx = ir::encode({IrProto::Nec, 0x20DF, 0x10});
+    CHECK(necx.us.size() == 67);                                   // 16-bit address, no complement
+    IrSignal sam = ir::encode({IrProto::Samsung, 0x07, 0x02});
+    CHECK(sam.us.size() == 67 && sam.us[0] == 4500 && sam.us[1] == 4500);
+    IrSignal sony = ir::encode({IrProto::Sony, 0x01, 0x15});
+    CHECK(sony.carrierHz == 40000 && sony.repeats == 3 && sony.us.size() == 25 && sony.us[0] == 2400 && sony.us[1] == 600);
+    IrSignal rc5 = ir::encode({IrProto::Rc5, 0x00, 0x0C});
+    int rsum = 0; for (auto u : rc5.us) rsum += u;
+    CHECK(rc5.carrierHz == 36000 && rc5.repeats == 2 && rc5.us.size() >= 10 && rsum > 20000 && rsum < 26000);
+    int rn, pn; ir::remotes(rn); ir::powerCodes(pn);
+    CHECK(rn == 4 && pn > 15);
 }
 int main(int argc, char** argv) {
     std::string cmd = argc > 1 ? argv[1] : "";

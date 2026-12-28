@@ -28,7 +28,20 @@ This replaces what is on the device. You can restore the M5Stack firmware with M
 | **Calendar** | Up to three ICS links plus `.ics` files on the card. Agenda and month views, repeating events, time zones. Works offline once updated. |
 | **Notes** | Plain `.txt` files in `/Notes`, saved as you type. |
 | **Discord** | Read and send messages in server channels through your own bot. |
+| **Tools** | IR universal remote, Wi-Fi analyzer, Bluetooth scanner. |
 | **Settings** | Wi-Fi, five themes, brightness, sleep times, time zone. |
+
+## Tools
+
+Three small utilities share one slot on the home screen.
+
+**IR remote.** The ADV has an infrared LED (transmit only, on GPIO 44), so it works as a universal remote. Pick a brand (Samsung, LG, Sony, Philips) for a button pad, or run *Turn TVs off* to sweep power codes across many brands at once. There is no IR receiver, so it cannot learn codes from your own remote; the codes come from a built-in library. If a brand uses a code the library does not have, the sweep is the catch-all. The pin can be changed with `ir_pin=` in `settings.txt` if a future board revision moves it.
+
+**Wi-Fi analyzer.** Lists the networks on the air with signal, channel and security, plus a 2.4 GHz channel-usage chart so you can see which channels are busy. It only reads; it joins nothing.
+
+**Bluetooth.** Lists nearby Bluetooth LE devices that are advertising, with name, address and signal. Also read-only. Bluetooth is powered on only while a scan runs.
+
+These are for seeing and using your own gear and surroundings. I did not include the attacking side of tools like Bruce (Wi-Fi deauth, beacon or pairing spam, evil-portal captive pages): those exist to disrupt other people's devices or trick them into giving up passwords, and this firmware does not do that.
 
 ## Keys
 
@@ -72,6 +85,7 @@ Messages you send appear under the bot's name. Bots cannot open your personal DM
 - HE-AAC over **https** may play at reduced quality, because encryption uses the memory the decoder needs. Use the station's `http` link if it has one.
 - HLS (`.m3u8`) and Ogg streams are not supported.
 - The clock is set over Wi-Fi and is lost when the battery switch is off.
+- The IR remote transmits only; the Wi-Fi and Bluetooth tools only listen.
 
 ## Battery
 
@@ -96,7 +110,7 @@ GitHub Actions builds every push. Pushes to `main` update the *Latest build* rel
 | `src/ui` | Drawing, themes, widgets, generated fonts and icons |
 | `src/audio` | File parsing, decoder, player |
 | `src/net` | Wi-Fi, HTTP, background jobs |
-| `src/services` | Calendar, Discord, stations, music queue |
+| `src/services` | Calendar, Discord, stations, music queue, IR codes, Bluetooth scan |
 | `src/hal` | Cardputer ADV hardware |
 | `sim` | The same UI on a PC: `sim/demo.sh` runs the tests and saves screenshots |
 

@@ -58,9 +58,11 @@ public:
             g.textFit(x, 68, 232 - x, line, Font::Body, TH.text);
         }
         auto& a = shell::apps();
-        int n = a.size(), w = 34, gap = (Gfx::W - 12 - n * w) / (n - 1);
+        int n = a.size(), gap = 4, w = (Gfx::W - 12 - (n - 1) * gap) / n;
+        if (w > 34) w = 34;
+        int x0 = (Gfx::W - (n * w + (n - 1) * gap)) / 2;
         for (int i = 0; i < n; i++) {
-            int x = 6 + i * (w + gap), y = 88;
+            int x = x0 + i * (w + gap), y = 88;
             bool on = i == _sel;
             if (on) g.gradient(x, y, w, 30, 9, TH.accent, theme::mix(TH.accent, TH.accent2, 70));
             else g.rrect(x, y, w, 30, 9, TH.surface);
