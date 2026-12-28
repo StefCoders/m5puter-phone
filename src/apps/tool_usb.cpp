@@ -14,21 +14,25 @@ public:
     const char* help() const override { return "Enter\tStart USB drive\nDel\tBack\n"; }
     bool key(const Key& k) override {
         if (k.code == K::Back) return false;
+#if defined(ESP_PLATFORM) && ARDUINO_USB_MODE == 0
         if (k.code == K::Enter) {
-#ifdef ESP_PLATFORM
             if (storage::onCard()) { shell::toast("Starting USB drive\xE2\x80\xA6", Icon::HardDrive); enterUsbMassStorage(); }
             else shell::toast("No microSD card", Icon::TriangleAlert);
-#else
-            shell::toast("USB drive runs on the device", Icon::Info);
-#endif
             return true;
         }
+#endif
         return true;
     }
     void draw(Gfx& g) override {
+#if defined(ESP_PLATFORM) && ARDUINO_USB_MODE != 0
+        ui::empty(g, Icon::HardDrive, "USB drive is off",
+                  "Left out of this build to free ~20 KB of RAM for audio. Rebuild with ARDUINO_USB_MODE=0 to turn it back on.");
+        return;
+#else
         if (!storage::onCard()) { ui::empty(g, Icon::HardDrive, "No card", "Insert a microSD card to share it over USB-C."); return; }
         ui::empty(g, Icon::HardDrive, "Share SD over USB-C",
                   "Press Enter to reboot into USB-drive mode. Plug into a computer to edit the card, then hold the side button to return.");
+#endif
     }
 };
 Tool* usbTool() { static UsbTool t; return &t; }

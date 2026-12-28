@@ -10,8 +10,10 @@
 #include "core/util.h"
 #include "hal/hal.h"
 #include <M5Unified.h>
+#if ARDUINO_USB_MODE == 0
 #include <USB.h>
 #include <USBMSC.h>
+#endif
 #include <esp_system.h>
 
 // microSD wiring on the Cardputer ADV
@@ -59,6 +61,9 @@ static void mountStorage() {
 void remountStorage() { SD.end(); mountStorage(); }
 
 // ---- USB mass storage (SD over USB-C) --------------------------------------
+// Only in the OTG-USB build (ARDUINO_USB_MODE=0). TinyUSB costs ~20 KB of static
+// RAM, so the default build leaves it out to give audio the memory instead.
+#if ARDUINO_USB_MODE == 0
 RTC_NOINIT_ATTR uint32_t gUsbFlag;
 static const uint32_t kUsbMagic = 0x6D355342;   // "m5SB"
 static USBMSC gMsc;
@@ -114,12 +119,17 @@ static void runUsbMode() {
         delay(30);
     }
 }
+#else
+void enterUsbMassStorage() {}   // USB drive is not in this build (saves ~20 KB RAM)
+#endif
 void setup() {
     Serial.begin(115200);
     hal::begin();
     shell::splash();
     mountStorage();
+#if ARDUINO_USB_MODE == 0
     if (gUsbFlag == kUsbMagic) runUsbMode();   // returns only if there is no card
+#endif
     softrtc::restore();
     bootApps();
     Serial.printf("m5puter ready, %u bytes free, largest block %u\n", (unsigned)hal::freeHeap(), (unsigned)hal::largestBlock());

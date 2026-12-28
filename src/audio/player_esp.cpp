@@ -25,7 +25,7 @@ static TaskHandle_t taskHandle = nullptr;
 
 // ---- speaker ---------------------------------------------------------------
 // The codec chip is mono, so channels are mixed here and the buffers halve.
-static constexpr int kPcm = 1024, kBufs = 4;
+static constexpr int kPcm = 1024, kBufs = 3;
 static int16_t* pcm[kBufs];
 static int which = 0, filled = 0, spkRate = 0;
 static std::atomic<bool> spkOn{false};
