@@ -1,4 +1,5 @@
 #include "gfx.h"
+#include <algorithm>
 #include "font_data.h"
 #include "../core/util.h"
 
@@ -59,6 +60,18 @@ void Gfx::gradient(int x, int y, int w, int h, int r, uint32_t a, uint32_t b) {
     _s.setClipRect(cx, cy, cw, ch);
 }
 void Gfx::circle(int x, int y, int r, uint32_t c) { x += _tx; if (visible(y - r, 2 * r + 1)) _s.fillSmoothCircle(x, y - _oy, r, c); }
+
+void Gfx::line(int x0, int y0, int x1, int y1, uint32_t c, float thick) {
+    x0 += _tx; x1 += _tx;
+    int lo = std::min(y0, y1), hi = std::max(y0, y1);
+    if (!visible(lo - (int)thick - 1, hi - lo + 2 * (int)thick + 2)) return;
+    _s.drawWideLine(x0, y0 - _oy, x1, y1 - _oy, thick, c);
+}
+bool Gfx::imageMem(const uint8_t* data, size_t len, bool png) {
+    if (!data || !len) return false;
+    if (png) return _s.drawPng(data, len, _tx, -_oy, W, H, 0, 0, 1.0f, 1.0f);
+    return _s.drawJpg(data, len, _tx, -_oy, W, H, 0, 0, 1.0f, 1.0f);
+}
 
 void Gfx::icon(int x, int y, Icon i, uint32_t c, int size) {
     x += _tx;

@@ -4,15 +4,34 @@
 #include "../services/queue.h"
 #include "../services/stations.h"
 
-// Row 0 is always "Add station"; the saved stations follow.
+// Row 0 is always "Add station"; the saved stations follow. Tab opens a
+// full-screen now-playing view, like the Music app.
 class Radio : public App {
+    enum View { Browse, Now } _view = Browse;
     List _list;
     std::string _playing;      // URL
     std::string _seen;
 
     bool on() const { auto s = player::status(); return s.stream && s.state != player::Stopped; }
     int station(int row) const { return row - 1; }      // list row -> station index
+    int playingIndex() const {
+        auto& all = stations::all();
+        for (size_t i = 0; i < all.size(); i++) if (all[i].url == _playing) return (int)i;
+        return -1;
+    }
+    std::string playingName() const {
+        int i = playingIndex();
+        return i >= 0 ? stations::all()[i].name : stations::nameFromUrl(_playing);
+    }
     void play(const std::string& url) { _playing = url; queue::release(); withWifi([url] { player::playUrl(url); }); }
+    void playStation(int i) { auto& all = stations::all(); if (i >= 0 && i < (int)all.size()) play(all[i].url); }
+    void hop(int d) {
+        auto& all = stations::all();
+        if (all.empty()) return;
+        int i = playingIndex();
+        i = i < 0 ? 0 : (i + d + all.size()) % all.size();
+        playStation(i);
+    }
     void add() {
         shell::Prompt p;
         p.title = "Stream address"; p.value = "http://"; p.hint = "http://\xE2\x80\xA6"; p.maxLen = 300;
@@ -29,13 +48,45 @@ class Radio : public App {
             });
         });
     }
+    void drawNow(Gfx& g) {
+        auto s = player::status();
+        std::string name = playingName();
+        bool bad = s.state == player::Failed;
+        uint32_t h = util::hash(name);
+        g.gradient(10, 25, 54, 54, 12, theme::mix(TH.accent, TH.accent2, h % 60), theme::mix(TH.accent2, TH.raised, 20 + h / 64 % 40));
+        g.icon(26, 41, bad ? Icon::TriangleAlert : Icon::Radio, TH.onAccent, 22);
+        g.textFit(74, 24, 158, name, Font::Bold, bad ? TH.bad : TH.text);
+        std::string sub = bad ? s.error : !s.title.empty() ? s.title : s.state == player::Connecting ? "Buffering\xE2\x80\xA6" : "Live";
+        g.textFit(74, 43, 158, sub, Font::Body, TH.muted);
+        if (!bad) {
+            int ax = 230;
+            if (!s.codec.empty()) { g.text(230, 62, s.codec, Font::Small, TH.faint, Align::Right); ax = 230 - g.width(s.codec, Font::Small) - 10; }
+            if (!s.artist.empty()) g.textFit(74, 62, ax - 74, s.artist, Font::Small, TH.faint);
+        }
+        // transport: previous station, play/stop, next station
+        bool live = on() && !bad;
+        g.icon(78, 100, Icon::SkipBack, TH.text);
+        g.circle(120, 106, 14, TH.accent);
+        g.icon(live ? 115 : 116, 99, live ? Icon::Pause : Icon::Play, TH.onAccent);
+        g.icon(148, 100, Icon::SkipForward, TH.text);
+        ui::volume(g, 10, 130, 220);
+    }
 public:
     const char* title() const override { return "Radio"; }
     Icon icon() const override { return Icon::Radio; }
-    const char* help() const override { return "Enter\tPlay / add\nSpace\tPlay / stop\nX\tRemove\nE\tRename\n"; }
-    void open() override { stations::load(); _list.setCount(stations::all().size() + 1); }
+    std::string subtitle() const override { return _view == Now ? "Now playing" : ""; }
+    const char* help() const override { return "Enter\tPlay / add\nTab\tNow playing\nSpace\tPlay / stop\nX\tRemove\nE\tRename\n"; }
+    void open() override { stations::load(); _list.setCount(stations::all().size() + 1); if (on()) _view = Now; }
     bool key(const Key& k) override {
         auto& all = stations::all();
+        if (k.code == K::Tab) { _view = _view == Now ? Browse : on() ? Now : Browse; return true; }
+        if (_view == Now) {
+            if (k.is(' ') || k.code == K::Enter) { if (on() && player::status().state != player::Failed) player::stop(); else if (!_playing.empty()) play(_playing); else hop(1); return true; }
+            if (k.code == K::Left) { hop(-1); return true; }
+            if (k.code == K::Right) { hop(1); return true; }
+            if (k.code == K::Back) { _view = Browse; return true; }
+            return false;
+        }
         if (_list.key(k, _list.rowsIn(on() ? 64 : 112))) return true;
         if (k.is('a')) { add(); return true; }
         if (_list.sel == 0) { if (k.code == K::Enter) add(); return k.code == K::Enter; }
@@ -43,7 +94,7 @@ public:
         auto& s = all[i];
         if (k.code == K::Enter || k.is(' ')) {
             if (on() && _playing == s.url && player::status().state != player::Failed) player::stop();
-            else play(s.url);
+            else { play(s.url); _view = Now; }
             return true;
         }
         if (k.is('x')) {
@@ -68,6 +119,7 @@ public:
         if (now != _seen) { _seen = now; shell::dirty(); }
     }
     void draw(Gfx& g) override {
+        if (_view == Now) { drawNow(g); return; }
         auto& all = stations::all();
         bool live = on();
         auto s = player::status();

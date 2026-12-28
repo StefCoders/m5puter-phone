@@ -1,6 +1,7 @@
 #include "apps.h"
 #include "../audio/player.h"
 #include "../core/settings.h"
+#include "../core/storage.h"
 #include "../core/tz.h"
 #include "../core/util.h"
 #include "../services/calendar.h"
@@ -18,6 +19,12 @@ class Home : public App {
     uint32_t _sec = ~0u, _secMs = 0;
     int _lastSec = -1;
     std::string _line;
+    enum Face { FMin, FBig, FRings, FAnalog, FImage, FACES };
+    std::string _img;                 // SD wallpaper bytes for the image face
+    int _imgState = -1;
+    bool _imgPng = false;
+    int face() const { int f = settings::getInt("clock_face", 0); return f < 0 || f >= FACES ? 0 : f; }
+    bool faceAnim() const { int f = face(); return f == FRings || f == FAnalog; }
 
     std::string nowPlaying() const {
         auto s = player::status();
@@ -41,31 +48,12 @@ class Home : public App {
         g.textFit(8 + w + 10, 0, 120, title, Font::Bold, TH.text);
         shell::statusIcons(g);
     }
-    void drawClock(Gfx& g) {
-        uint32_t now = hal::ms();
-        int64_t t = hal::epoch();
-        Civil c = tz::toLocal(t);
-        shell::statusIcons(g);
-        if (t) g.text(120, 12, util::format("%s %d %s", tz::kDaysLong[c.weekday], c.day, tz::kMonthsLong[c.month - 1]), Font::Body, TH.muted, Align::Center);
-
-        // Big time. Centre on a fixed template so the digits never shift.
-        std::string time = shell::clockText();
-        std::string tmpl = time; for (auto& ch : tmpl) if (ch >= '0' && ch <= '9') ch = '0';
-        int tw = g.width(tmpl, Font::Huge);
-        g.text(120 - tw / 2, 30, time, Font::Huge, t ? TH.text : TH.faint);
-
-        // A seconds sweep that fills smoothly across each minute.
-        if (t) {
-            if (c.sec != _lastSec) { _lastSec = c.sec; _secMs = now; }
-            float frac = (now - _secMs) / 1000.0f; if (frac > 1) frac = 1;
-            float sweep = (c.sec + frac) / 60.0f;
-            int bx = 50, bw = 140, by = 84;
-            g.rrect(bx, by, bw, 4, 2, TH.surface);
-            int fw = (int)(bw * sweep + 0.5f);
-            if (fw > 0) g.gradient(bx, by, fw, 4, 2, TH.accent, TH.accent2);
-        }
-
-        // One live line: what's playing, else the next event, else a hint.
+    float secSweep(const Civil& c) {        // 0..60, interpolated for a smooth hand/ring
+        if (c.sec != _lastSec) { _lastSec = c.sec; _secMs = hal::ms(); }
+        float frac = (hal::ms() - _secMs) / 1000.0f; if (frac > 1) frac = 1;
+        return c.sec + frac;
+    }
+    void drawLiveLine(Gfx& g, int64_t t) {
         Icon ic = Icon::None;
         std::string lead, line;
         const Event* e = t ? calendar::nextEvent(t) : nullptr;
@@ -73,15 +61,102 @@ class Home : public App {
         if (!np.empty()) { ic = Icon::Music; line = np; }
         else if (e) { ic = Icon::CalendarDays; lead = e->start <= t ? "Now" : hm(e->start); line = e->title; }
         else if (!t) { ic = Icon::Wifi; line = "Connect Wi-Fi to set the clock"; }
-        if (ic != Icon::None) {
-            int lw = g.width(line, Font::Body) + (lead.empty() ? 0 : g.width(lead, Font::Bold) + 6) + 24;
-            int x = 120 - lw / 2;
-            if (x < 8) x = 8;
-            g.icon(x, 104, ic, TH.accent);
-            x += 21;
-            if (!lead.empty()) x += g.text(x, 103, lead, Font::Bold, TH.accent) + 6;
-            g.textFit(x, 103, 232 - x, line, Font::Body, TH.text);
+        if (ic == Icon::None) return;
+        int lw = g.width(line, Font::Body) + (lead.empty() ? 0 : g.width(lead, Font::Bold) + 6) + 24;
+        int x = 120 - lw / 2;
+        if (x < 8) x = 8;
+        g.icon(x, 104, ic, TH.accent);
+        x += 21;
+        if (!lead.empty()) x += g.text(x, 103, lead, Font::Bold, TH.accent) + 6;
+        g.textFit(x, 103, 232 - x, line, Font::Body, TH.text);
+    }
+    void faceMinimal(Gfx& g, int64_t t, const Civil& c) {
+        shell::statusIcons(g);
+        if (t) g.text(120, 16, util::format("%s %d %s", tz::kDaysLong[c.weekday], c.day, tz::kMonthsLong[c.month - 1]), Font::Body, TH.muted, Align::Center);
+        g.text(120, 44, shell::clockText(), Font::Huge, t ? TH.text : TH.faint, Align::Center);
+        drawLiveLine(g, t);
+    }
+    void faceRings(Gfx& g, int64_t t, const Civil& c) {
+        shell::statusIcons(g);
+        int cx = 120, cy = 64, r = 48;
+        if (t) {
+            float sweep = secSweep(c);
+            for (int i = 0; i < 60; i++) {
+                float a = i / 60.0f * 6.28319f - 1.5708f;
+                int x = cx + (int)(cosf(a) * r), y = cy + (int)(sinf(a) * r);
+                bool on = i <= sweep;
+                g.circle(x, y, i % 5 == 0 ? 2 : 1, on ? TH.accent : TH.faint);
+            }
         }
+        g.text(cx, cy - 23, shell::clockText(), Font::Huge, t ? TH.text : TH.faint, Align::Center);
+    }
+    static void hand(Gfx& g, int cx, int cy, float turns, int len, float th, uint32_t col) {
+        float a = turns * 6.28319f;
+        g.line(cx, cy, cx + (int)(sinf(a) * len), cy - (int)(cosf(a) * len), col, th);
+    }
+    void faceAnalog(Gfx& g, int64_t t, const Civil& c) {
+        shell::statusIcons(g);
+        int cx = 120, cy = 66, r = 48;
+        g.circle(cx, cy, r + 2, TH.surface);
+        for (int i = 0; i < 12; i++) {
+            float a = i / 12.0f * 6.28319f;
+            g.circle(cx + (int)(sinf(a) * (r - 4)), cy - (int)(cosf(a) * (r - 4)), i % 3 == 0 ? 2 : 1, TH.muted);
+        }
+        if (t) {
+            float s = secSweep(c);
+            hand(g, cx, cy, (c.hour % 12 + c.min / 60.0f) / 12.0f, 24, 4, TH.text);
+            hand(g, cx, cy, (c.min + s / 60.0f) / 60.0f, 38, 3, TH.text);
+            hand(g, cx, cy, s / 60.0f, 42, 1.5f, TH.accent);
+            g.circle(cx, cy, 3, TH.accent);
+        }
+    }
+    static void seg(Gfx& g, int x, int y, int w, int h, int d, uint32_t on, uint32_t off, int th) {
+        static const uint8_t m[10] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F};
+        int b = d < 0 || d > 9 ? 0 : m[d];
+        auto bar = [&](int bit, int bx, int by, int bw, int bh) { g.rrect(bx, by, bw, bh, th / 2, (b >> bit & 1) ? on : off); };
+        int mid = y + h / 2 - th / 2;
+        bar(0, x + th, y, w - 2 * th, th);                 // a top
+        bar(5, x, y + th, th, h / 2 - th);                 // f upper-left
+        bar(1, x + w - th, y + th, th, h / 2 - th);        // b upper-right
+        bar(6, x + th, mid, w - 2 * th, th);               // g middle
+        bar(4, x, mid, th, h / 2 - th);                    // e lower-left
+        bar(2, x + w - th, mid, th, h / 2 - th);           // c lower-right
+        bar(3, x + th, y + h - th, w - 2 * th, th);        // d bottom
+    }
+    void faceBig(Gfx& g, int64_t t, const Civil& c) {
+        shell::statusIcons(g);
+        int hh = settings::getInt("clock24", 1) ? c.hour : (c.hour % 12 ? c.hour % 12 : 12);
+        int digs[4] = {t ? hh / 10 : -1, t ? hh % 10 : -1, t ? c.min / 10 : -1, t ? c.min % 10 : -1};
+        int dw = 36, dh = 66, gap = 7, th = 9, colonW = 14;
+        int total = 4 * dw + 2 * gap + colonW, x = (240 - total) / 2, y = (135 - dh) / 2 + 2;
+        seg(g, x, y, dw, dh, digs[0], TH.text, TH.surface, th); x += dw + gap;
+        seg(g, x, y, dw, dh, digs[1], TH.text, TH.surface, th); x += dw;
+        g.circle(x + colonW / 2, y + dh / 3, 3, t ? TH.accent : TH.surface);
+        g.circle(x + colonW / 2, y + dh * 2 / 3, 3, t ? TH.accent : TH.surface); x += colonW;
+        seg(g, x, y, dw, dh, digs[2], TH.text, TH.surface, th); x += dw + gap;
+        seg(g, x, y, dw, dh, digs[3], TH.text, TH.surface, th);
+    }
+    void faceImage(Gfx& g, int64_t t, const Civil& c) {
+        g.imageMem((const uint8_t*)_img.data(), _img.size(), _imgPng);
+        auto shadow = [&](int x, int y, const std::string& s, Font f) {
+            g.text(x + 1, y + 1, s, f, 0x000000, Align::Center);
+            g.text(x, y, s, f, 0xFFFFFF, Align::Center);
+        };
+        if (t) shadow(120, 14, util::format("%s %d %s", tz::kDaysLong[c.weekday], c.day, tz::kMonthsLong[c.month - 1]), Font::Body);
+        shadow(120, 44, shell::clockText(), Font::Huge);
+        shell::statusIcons(g);
+    }
+    void drawClock(Gfx& g) {
+        int64_t t = hal::epoch();
+        Civil c = tz::toLocal(t);
+        switch (face()) {
+            case FBig: faceBig(g, t, c); return;
+            case FRings: faceRings(g, t, c); return;
+            case FAnalog: faceAnalog(g, t, c); return;
+            case FImage: if (!_img.empty()) { faceImage(g, t, c); return; } break;
+            default: break;
+        }
+        faceMinimal(g, t, c);
     }
     void drawPlaying(Gfx& g) {
         top(g, "Now playing");
@@ -157,7 +232,7 @@ public:
     const char* title() const override { return "Home"; }
     Icon icon() const override { return Icon::None; }
     bool ownStatusBar() const override { return true; }
-    bool animating() const override { return _sliding || _page == Clock; }
+    bool animating() const override { return _sliding || (_page == Clock && faceAnim()); }
     const char* help() const override { return ", /\tFlip pages\nEnter\tUse the page\n1-9\tOpen an app\nSpace\tPlay / pause\n"; }
     void open() override { _page = Clock; _sliding = false; _apps.setCount(shell::apps().size()); }
     bool key(const Key& k) override {
@@ -179,8 +254,15 @@ public:
         }
         return false;
     }
+    void loadWallpaper() {
+        _imgState = 1; _img.clear();
+        std::string path = settings::get("clock_image", "/clock.jpg");
+        _imgPng = path.size() > 4 && path.compare(path.size() - 4, 4, ".png") == 0;
+        storage::readAll(path, _img, 220000);
+    }
     void tick() override {
-        bool change = _sliding || _page == Clock;
+        if (_page == Clock && face() == FImage && _imgState != 1) loadWallpaper();
+        bool change = _sliding || (_page == Clock && faceAnim());
         std::string l = nowPlaying();
         if (l != _line) { _line = l; change = true; }
         if (_page == Playing) { uint32_t s = player::status().positionMs / 1000; if (s != _sec) { _sec = s; change = true; } }

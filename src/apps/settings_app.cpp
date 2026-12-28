@@ -9,7 +9,7 @@
 #include "../net/wifi.h"
 
 class SettingsApp : public App {
-    enum Id { Wifi, ThemeId, Bright, ScreenOff, PowerOff, Zone, Clock, Eq, About, COUNT };
+    enum Id { Wifi, ThemeId, Bright, ScreenOff, PowerOff, Zone, Clock, FaceId, Eq, About, COUNT };
     bool _eq = false;
     int _band = 0;
     List _list;
@@ -51,6 +51,7 @@ class SettingsApp : public App {
                 break;
             }
             case Clock: settings::setInt("clock24", !settings::getInt("clock24", 1)); break;
+            case FaceId: pick("Clock face", "clock_face", {"Minimal", "Big", "Rings", "Analog", "Image (SD)"}, {0, 1, 2, 3, 4}, 0); break;
             case Eq: _eq = true; _band = 0; break;
             case About: {
                 int songs = 0, folders = 0;
@@ -119,6 +120,7 @@ public:
                 case PowerOff: r.icon = Icon::Battery; r.title = "Power off"; r.right = secs(settings::getInt("power_off", 60) * 60); break;
                 case Zone: r.icon = Icon::MapPin; r.title = "Time zone"; r.right = settings::get("timezone", "Europe/London"); break;
                 case Clock: r.icon = Icon::Clock; r.title = "Clock"; r.right = settings::getInt("clock24", 1) ? "24 hour" : "12 hour"; break;
+                case FaceId: { static const char* n[] = {"Minimal", "Big", "Rings", "Analog", "Image"}; int f = settings::getInt("clock_face", 0); r.icon = Icon::Sun; r.title = "Clock face"; r.right = n[f < 0 || f > 4 ? 0 : f]; break; }
                 case Eq: r.icon = Icon::Signal; r.title = "Equalizer"; r.right = eq::active() ? util::format("%+d %+d %+d", eq::gain(0), eq::gain(1), eq::gain(2)) : "Flat"; break;
                 case About: r.icon = Icon::Info; r.title = "About"; r.right = M5PUTER_VERSION; break;
             }

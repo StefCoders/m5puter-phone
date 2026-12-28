@@ -26,14 +26,14 @@ This replaces what is on the device. You can restore the M5Stack firmware with M
 | App | What it does |
 |---|---|
 | **Music** | MP3, M4A, AAC, HE-AAC v1 and v2, FLAC and WAV from `/Music`. Tags, seeking, shuffle, repeat, recent tracks, volume bar. |
-| **Radio** | MP3 and AAC / HE-AAC streams. Press **Add station** (top of the list) to paste a URL. M3U and PLS links, song titles, auto-reconnect. |
+| **Radio** | MP3 and AAC / HE-AAC streams. Press **Add station** (top of the list) to paste a URL. M3U and PLS links, song titles, auto-reconnect, and a full-screen now-playing view (**Tab**). |
 | **Calendar** | Up to three ICS links plus `.ics` files on the card. Agenda and month views, repeating events, time zones. Works offline once updated. |
 | **Notes** | Plain `.txt` files in `/Notes`, saved as you type. |
 | **Discord** | Read and send messages in server channels through your own bot. |
 | **Messaging** | Send to Discord/Slack/generic webhooks, and two-way chat over Telegram bots and ntfy.sh topics. |
 | **Tools** | IR universal remote, Wi-Fi analyzer, Bluetooth scanner, stopwatch, timer, alarms, USB drive. |
 | **Apps** | A store for small Lua apps. Install from a GitHub catalog over Wi-Fi, or drop `.lua` files in `/apps`. |
-| **Settings** | Wi-Fi, eight themes, brightness, sleep times, time zone, a 3-band equaliser. |
+| **Settings** | Wi-Fi, eight themes, five clock faces, brightness, sleep times, time zone, a 3-band equaliser. |
 
 ## Tools
 
@@ -52,6 +52,8 @@ These are for seeing and using your own gear and surroundings. I did not include
 **Stopwatch, timer, alarms.** The stopwatch keeps laps; the timer counts down and the alarms repeat daily, and both ring full-screen with a beep from whatever screen you are on. Press **S** to snooze five minutes or **Enter** to dismiss.
 
 **Keeping time without a battery.** The board has no battery-backed clock, so the time is set over the internet (NTP) when Wi-Fi connects, and saved to the card every few minutes. After a power-off the clock starts from the last saved time until Wi-Fi corrects it; across sleep it keeps time on its own.
+
+**Clock faces.** The home clock page has five styles, picked in Settings → Clock face: **Minimal**, **Big** (seven-segment), **Rings** (a sweeping seconds ring), **Analog**, and **Image** - a 240x135 JPG or PNG from the card (`/clock.jpg` by default, or set `clock_image=` in `settings.txt`).
 
 ## Messaging
 
