@@ -13,30 +13,30 @@ extern "C" {
 // The running app is stashed in the Lua state's extra space so C bindings find it.
 static ScriptApp*& self(lua_State* L) { return *(ScriptApp**)lua_getextraspace(L); }
 static Gfx* G(lua_State* L) { return self(L)->gfx(); }
-static uint32_t col(lua_State* L, int i, uint32_t fallback) { return (uint32_t)luaL_optinteger(L, i, fallback); }
-static Font font(lua_State* L, int i) { int f = luaL_optinteger(L, i, 1); return (Font)(f < 0 ? 0 : f > 3 ? 3 : f); }
+static uint32_t col(lua_State* L, int i, uint32_t fallback) { return (uint32_t)(long)luaL_optnumber(L, i, fallback); }
+static Font font(lua_State* L, int i) { int f = (long)luaL_optnumber(L, i, 1); return (Font)(f < 0 ? 0 : f > 3 ? 3 : f); }
 
 // ---- screen.* drawing (valid only inside draw) ----
 static int s_fill(lua_State* L) { if (auto* g = G(L)) g->rect(0, shell::TOP, Gfx::W, Gfx::H, col(L, 1, TH.bg)); return 0; }
 static int s_text(lua_State* L) {
     auto* g = G(L); if (!g) return 0;
-    int x = luaL_checkinteger(L, 1), y = luaL_checkinteger(L, 2);
+    int x = (long)luaL_checknumber(L, 1), y = (long)luaL_checknumber(L, 2);
     const char* s = luaL_checkstring(L, 3);
     int w = g->text(x, y, s, font(L, 5), col(L, 4, TH.text));
     lua_pushinteger(L, w); return 1;
 }
 static int s_textc(lua_State* L) {   // centered
     auto* g = G(L); if (!g) return 0;
-    g->text(luaL_checkinteger(L, 1), luaL_checkinteger(L, 2), luaL_checkstring(L, 3), font(L, 5), col(L, 4, TH.text), Align::Center);
+    g->text((long)luaL_checknumber(L, 1), (long)luaL_checknumber(L, 2), luaL_checkstring(L, 3), font(L, 5), col(L, 4, TH.text), Align::Center);
     return 0;
 }
-static int s_rect(lua_State* L) { if (auto* g = G(L)) g->rect(luaL_checkinteger(L, 1), luaL_checkinteger(L, 2), luaL_checkinteger(L, 3), luaL_checkinteger(L, 4), col(L, 5, TH.text)); return 0; }
-static int s_rrect(lua_State* L) { if (auto* g = G(L)) g->rrect(luaL_checkinteger(L, 1), luaL_checkinteger(L, 2), luaL_checkinteger(L, 3), luaL_checkinteger(L, 4), luaL_checkinteger(L, 5), col(L, 6, TH.text)); return 0; }
-static int s_circle(lua_State* L) { if (auto* g = G(L)) g->circle(luaL_checkinteger(L, 1), luaL_checkinteger(L, 2), luaL_checkinteger(L, 3), col(L, 4, TH.text)); return 0; }
-static int s_gradient(lua_State* L) { if (auto* g = G(L)) g->gradient(luaL_checkinteger(L, 1), luaL_checkinteger(L, 2), luaL_checkinteger(L, 3), luaL_checkinteger(L, 4), luaL_checkinteger(L, 5), col(L, 6, TH.accent), col(L, 7, TH.accent2)); return 0; }
+static int s_rect(lua_State* L) { if (auto* g = G(L)) g->rect((long)luaL_checknumber(L, 1), (long)luaL_checknumber(L, 2), (long)luaL_checknumber(L, 3), (long)luaL_checknumber(L, 4), col(L, 5, TH.text)); return 0; }
+static int s_rrect(lua_State* L) { if (auto* g = G(L)) g->rrect((long)luaL_checknumber(L, 1), (long)luaL_checknumber(L, 2), (long)luaL_checknumber(L, 3), (long)luaL_checknumber(L, 4), (long)luaL_checknumber(L, 5), col(L, 6, TH.text)); return 0; }
+static int s_circle(lua_State* L) { if (auto* g = G(L)) g->circle((long)luaL_checknumber(L, 1), (long)luaL_checknumber(L, 2), (long)luaL_checknumber(L, 3), col(L, 4, TH.text)); return 0; }
+static int s_gradient(lua_State* L) { if (auto* g = G(L)) g->gradient((long)luaL_checknumber(L, 1), (long)luaL_checknumber(L, 2), (long)luaL_checknumber(L, 3), (long)luaL_checknumber(L, 4), (long)luaL_checknumber(L, 5), col(L, 6, TH.accent), col(L, 7, TH.accent2)); return 0; }
 static int s_width(lua_State* L) { lua_pushinteger(L, self(L)->gfx() ? self(L)->gfx()->width(luaL_checkstring(L, 1), font(L, 2)) : 0); return 1; }
-static int s_rgb(lua_State* L) { lua_pushinteger(L, (luaL_checkinteger(L, 1) & 255) << 16 | (luaL_checkinteger(L, 2) & 255) << 8 | (luaL_checkinteger(L, 3) & 255)); return 1; }
-static int s_mix(lua_State* L) { lua_pushinteger(L, theme::mix(luaL_checkinteger(L, 1), luaL_checkinteger(L, 2), luaL_checkinteger(L, 3))); return 1; }
+static int s_rgb(lua_State* L) { lua_pushinteger(L, ((long)luaL_checknumber(L, 1) & 255) << 16 | ((long)luaL_checknumber(L, 2) & 255) << 8 | ((long)luaL_checknumber(L, 3) & 255)); return 1; }
+static int s_mix(lua_State* L) { lua_pushinteger(L, theme::mix((long)luaL_checknumber(L, 1), (long)luaL_checknumber(L, 2), (long)luaL_checknumber(L, 3))); return 1; }
 
 // ---- m5.* system ----
 static int m_millis(lua_State* L) { lua_pushinteger(L, hal::ms()); return 1; }
