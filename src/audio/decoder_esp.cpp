@@ -25,7 +25,7 @@ bool Decoder::open(Codec c) {
     // library fall back to the LC core itself if RAM runs out. On this no-PSRAM
     // board SBR may still fail to allocate while streaming; that surfaces as a
     // clean "low memory" rather than silence.
-    aac.aac_plus_enable = settings::getInt("hifi_audio", 1);
+    aac.aac_plus_enable = settings::getInt("hifi_audio", 0);
     esp_audio_simple_dec_cfg_t cfg = {};
     cfg.dec_type = c == Codec::Mp3 ? ESP_AUDIO_SIMPLE_DEC_TYPE_MP3 : c == Codec::Flac ? ESP_AUDIO_SIMPLE_DEC_TYPE_FLAC
                  : c == Codec::Wav ? ESP_AUDIO_SIMPLE_DEC_TYPE_WAV : ESP_AUDIO_SIMPLE_DEC_TYPE_AAC;
