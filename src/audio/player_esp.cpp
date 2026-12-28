@@ -244,14 +244,22 @@ static void playStreamNow(uint32_t g, const std::string& url) {
                 xStreamBufferReceive(n->ring, buf, sizeof buf, pdMS_TO_TICKS(50));
                 continue;
             }
+            if (!opened) {
+                int c = n->codec.load();
+                if (!c) {                      // wait until the codec is known (Content-Type / first frame)
+                    if (n->ended && !xStreamBufferBytesAvailable(n->ring)) { fail(g, n->error.empty() ? "The stream ended" : n->error); break; }
+                    vTaskDelay(pdMS_TO_TICKS(20));
+                    continue;
+                }
+                // Open the decoder NOW, before the ring fills - it needs the largest
+                // contiguous block, and the heap is least fragmented at this point.
+                opened = true;
+                if (!dec.open((Codec)c)) { fail(g, kNoRam); break; }
+            }
             size_t have = xStreamBufferBytesAvailable(n->ring);
             if (buffering && have < cap / 2 && !n->ended) { vTaskDelay(pdMS_TO_TICKS(40)); continue; }
             if (!have && n->ended) { fail(g, n->error.empty() ? "The stream ended" : n->error); break; }
             if (buffering) { buffering = false; setState(g, Playing); }
-            if (!opened) {
-                opened = true;
-                if (!dec.open((Codec)n->codec.load())) { fail(g, kNoRam); break; }
-            }
             size_t k = xStreamBufferReceive(n->ring, buf, sizeof buf, pdMS_TO_TICKS(250));
             if (!k) { buffering = true; if (rate) flushPcm(rate); setState(g, Connecting); continue; }
             bool ok = dec.feed(buf, k, false, [&](const Pcm& p) {

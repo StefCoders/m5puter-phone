@@ -88,7 +88,7 @@ bool ensure() {
     if (list.empty()) { st = Failed; return false; }
     st = Connecting;
     WiFi.mode(WIFI_STA);
-    WiFi.setSleep(WIFI_PS_MIN_MODEM);                      // the radio naps between beacons
+    WiFi.setSleep(WIFI_PS_NONE);                          // keep the radio fully awake: modem sleep starves streams
     bool ok = join(list[0], 9000);
     if (!ok) {                                             // look which other known network is here
         int n = WiFi.scanNetworks();
