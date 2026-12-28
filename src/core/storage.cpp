@@ -6,8 +6,10 @@
 #include <unistd.h>
 
 namespace storage {
-static std::string root;
+static std::string root, statusStr;
 static bool card = false;
+void setStatus(const std::string& s) { statusStr = s; }
+std::string status() { return statusStr; }
 
 void setRoot(const std::string& r, bool c) { root = r; card = c; }
 bool onCard() { return card; }

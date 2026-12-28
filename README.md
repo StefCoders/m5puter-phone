@@ -24,7 +24,7 @@ This replaces what is on the device. You can restore the M5Stack firmware with M
 | App | What it does |
 |---|---|
 | **Music** | MP3, M4A, AAC, HE-AAC v1 and v2, FLAC and WAV from `/Music`. Tags, seeking, shuffle, repeat, recent tracks. |
-| **Radio** | MP3 and AAC / HE-AAC streams, M3U and PLS links, song titles, automatic reconnect. |
+| **Radio** | MP3 and AAC / HE-AAC streams. Press **Add station** (top of the list) to paste a URL. M3U and PLS links, song titles, auto-reconnect. |
 | **Calendar** | Up to three ICS links plus `.ics` files on the card. Agenda and month views, repeating events, time zones. Works offline once updated. |
 | **Notes** | Plain `.txt` files in `/Notes`, saved as you type. |
 | **Discord** | Read and send messages in server channels through your own bot. |
@@ -57,7 +57,9 @@ The orange arrows on `;` `,` `.` `/` move around. While typing, hold **Fn** for 
 
 ## Setup
 
-Use a FAT32 microSD card. Everything except Music also works without one.
+Use a **FAT32** microSD card (exFAT is not supported — cards over 32 GB often ship as exFAT, so reformat if needed). Put your audio in a folder named `Music`. Everything except Music also works without a card.
+
+If music doesn't appear, open **Settings → About**: it shows whether the card mounted and how many songs it found.
 
 Wi-Fi is set up on the device the first time something needs it. Long links are easier to add on a computer, in `phone/settings.txt` on the card:
 

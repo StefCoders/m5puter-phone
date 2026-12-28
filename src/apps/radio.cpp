@@ -4,12 +4,14 @@
 #include "../services/queue.h"
 #include "../services/stations.h"
 
+// Row 0 is always "Add station"; the saved stations follow.
 class Radio : public App {
     List _list;
     std::string _playing;      // URL
     std::string _seen;
 
     bool on() const { auto s = player::status(); return s.stream && s.state != player::Stopped; }
+    int station(int row) const { return row - 1; }      // list row -> station index
     void play(const std::string& url) { _playing = url; queue::release(); withWifi([url] { player::playUrl(url); }); }
     void add() {
         shell::Prompt p;
@@ -22,7 +24,7 @@ class Radio : public App {
             shell::prompt(n, [this, url](const std::string& name) {
                 stations::all().push_back({name.empty() ? stations::nameFromUrl(url) : name, url});
                 stations::save();
-                _list.setCount(stations::all().size());
+                _list.setCount(stations::all().size() + 1);
                 _list.select(_list.count - 1);
             });
         });
@@ -30,31 +32,32 @@ class Radio : public App {
 public:
     const char* title() const override { return "Radio"; }
     Icon icon() const override { return Icon::Radio; }
-    const char* help() const override { return "Enter\tPlay / stop\nA\tAdd station\nX\tRemove\nE\tRename\n"; }
-    void open() override { stations::load(); _list.setCount(stations::all().size()); }
+    const char* help() const override { return "Enter\tPlay / add\nSpace\tPlay / stop\nX\tRemove\nE\tRename\n"; }
+    void open() override { stations::load(); _list.setCount(stations::all().size() + 1); }
     bool key(const Key& k) override {
         auto& all = stations::all();
         if (_list.key(k, _list.rowsIn(on() ? 68 : 112))) return true;
         if (k.is('a')) { add(); return true; }
-        if (!_list.count) return false;
-        auto& s = all[_list.sel];
+        if (_list.sel == 0) { if (k.code == K::Enter) add(); return k.code == K::Enter; }
+        int i = station(_list.sel);
+        auto& s = all[i];
         if (k.code == K::Enter || k.is(' ')) {
             if (on() && _playing == s.url && player::status().state != player::Failed) player::stop();
             else play(s.url);
             return true;
         }
         if (k.is('x')) {
-            shell::confirm("Remove station?", s.name, "Remove", [this] {
-                stations::all().erase(stations::all().begin() + _list.sel);
+            shell::confirm("Remove station?", s.name, "Remove", [this, i] {
+                stations::all().erase(stations::all().begin() + i);
                 stations::save();
-                _list.setCount(stations::all().size());
+                _list.setCount(stations::all().size() + 1);
             });
             return true;
         }
         if (k.is('e')) {
             shell::Prompt p;
             p.title = "Station name"; p.value = s.name; p.maxLen = 40;
-            shell::prompt(p, [this](const std::string& v) { if (!v.empty()) { stations::all()[_list.sel].name = v; stations::save(); } });
+            shell::prompt(p, [this, i](const std::string& v) { if (!v.empty()) { stations::all()[i].name = v; stations::save(); } });
             return true;
         }
         return false;
@@ -66,14 +69,15 @@ public:
     }
     void draw(Gfx& g) override {
         auto& all = stations::all();
-        if (all.empty()) { ui::empty(g, Icon::Radio, "No stations", "Press A to add one."); return; }
         bool live = on();
         auto s = player::status();
         _list.draw(g, 21, live ? 68 : 112, [&](int i) {
             Row r;
-            r.strong = live && all[i].url == _playing;
+            if (i == 0) { r.icon = Icon::Plus; r.iconColor = TH.accent; r.title = "Add station"; r.right = "paste a URL"; return r; }
+            auto& st = all[station(i)];
+            r.strong = live && st.url == _playing;
             r.icon = r.strong ? Icon::Volume2 : Icon::Radio;
-            r.title = all[i].name;
+            r.title = st.name;
             return r;
         });
         if (!live) return;

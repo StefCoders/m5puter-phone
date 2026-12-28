@@ -10,6 +10,8 @@ bool begin();
 bool onCard();
 bool available();
 void setRoot(const std::string& r, bool card);
+void setStatus(const std::string& s);
+std::string status();            // human-readable storage state, for the About screen
 std::string path(const std::string& p);               // "/Notes" -> "/sd/Notes"
 
 bool exists(const std::string& p);

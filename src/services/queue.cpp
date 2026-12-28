@@ -6,6 +6,7 @@
 #include "../hal/hal.h"
 #include <algorithm>
 #include <dirent.h>
+#include <sys/stat.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -24,6 +25,10 @@ std::shared_ptr<Folder> Folder::read(const std::string& p) {
         const char* n = e->d_name;
         if (n[0] == '.' || n[0] == '_') continue;
         bool dir = e->d_type == DT_DIR;
+        if (!dir && e->d_type != DT_REG) {           // the card driver did not say; ask the filesystem
+            struct stat st;
+            dir = stat(storage::path(p + "/" + n).c_str(), &st) == 0 && S_ISDIR(st.st_mode);
+        }
         if (!dir && !isAudio(n)) continue;
         // Growing the buffer needs a second copy for a moment: stop while there is still room.
         if (f->_names.size() + strlen(n) + 1 > f->_names.capacity() && hal::largestBlock() < f->_names.capacity() * 2 + 24000) { f->truncated = true; break; }

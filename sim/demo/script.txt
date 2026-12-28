@@ -19,9 +19,11 @@ key back
 shot music
 key esc
 key 2
+shot radio
+key down
 key enter
 wait 2000
-shot radio
+shot radio_playing
 key enter
 key esc
 key 4

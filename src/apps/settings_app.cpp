@@ -1,6 +1,7 @@
 #include "apps.h"
 #include "../core/settings.h"
 #include "../core/storage.h"
+#include "../services/queue.h"
 #include "../core/tz.h"
 #include "../core/util.h"
 #include "../core/version.h"
@@ -47,10 +48,15 @@ class SettingsApp : public App {
                 break;
             }
             case Clock: settings::setInt("clock24", !settings::getInt("clock24", 1)); break;
-            case About:
-                shell::confirm("m5puter " M5PUTER_VERSION, util::format("%u KB memory free. Storage: %s.\nBuilt on Broken Signal by MarcoRR.", (unsigned)(hal::freeHeap() / 1024),
-                               storage::onCard() ? "microSD card" : storage::available() ? "internal, no card" : "none"), "OK", [] {});
+            case About: {
+                int songs = 0, folders = 0;
+                for (auto& e : storage::list("/Music", 300)) { if (e.dir) folders++; else if (Folder::isAudio(e.name)) songs++; }
+                std::string body = storage::status().empty() ? "Storage unknown" : storage::status();
+                if (storage::available()) body += storage::exists("/Music") ? util::format("\nMusic: %d songs, %d folders", songs, folders) : "\nNo Music folder found.";
+                body += util::format("\n%u KB free  \xC2\xB7  on Broken Signal by MarcoRR", (unsigned)(hal::freeHeap() / 1024));
+                shell::confirm("m5puter " M5PUTER_VERSION, body, "OK", [] {});
                 break;
+            }
         }
     }
 public:

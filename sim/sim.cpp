@@ -10,6 +10,7 @@
 static void run(uint32_t ms) { for (uint32_t t = 0; t < ms || sim::pending(); t += 20) shell::loop(); }
 int main(int argc, char** argv) {
     storage::setRoot(argc > 1 ? argv[1] : "sim/data", true);
+    storage::setStatus("microSD (SDHC, 29 GB)");
     std::string out = argc > 2 ? argv[2] : ".", line;
     bool booted = false;
     auto boot = [&] { if (!booted) { booted = true; shell::splash(); bootApps(); run(60); } };
