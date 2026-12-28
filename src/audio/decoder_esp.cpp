@@ -6,7 +6,6 @@
 #include "esp_audio_simple_dec_default.h"
 #include "esp_flac_dec.h"
 #include "esp_mp3_dec.h"
-#include "esp_heap_caps.h"
 #include "../core/settings.h"
 
 static void registerOnce() {
@@ -21,13 +20,12 @@ bool Decoder::open(Codec c) {
     _codec = c;
     _coreRate = _coreChans = _rate = _chans = _errors = 0;
     esp_aac_dec_cfg_t aac = {};
-    // AAC-Plus (SBR + parametric stereo) is one flag in this decoder - SBR cannot
-    // be enabled without PS, which is wasted on a mono speaker anyway. SBR fits in
-    // the 512 KB (no PSRAM) for local files, but not alongside Wi-Fi + TLS while
-    // streaming, so engage it only with clear contiguous headroom; otherwise the
-    // AAC-LC core plays the same stream (22 kHz, half-band) and always fits.
-    size_t big = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
-    aac.aac_plus_enable = settings::getInt("hifi_audio", 1) && big > 160000;
+    // HE-AAC streams (most AAC radio, incl. SomaFM) need SBR to decode at all -
+    // forcing AAC-LC makes the decoder stall. So keep AAC-Plus on and let the
+    // library fall back to the LC core itself if RAM runs out. On this no-PSRAM
+    // board SBR may still fail to allocate while streaming; that surfaces as a
+    // clean "low memory" rather than silence.
+    aac.aac_plus_enable = settings::getInt("hifi_audio", 1);
     esp_audio_simple_dec_cfg_t cfg = {};
     cfg.dec_type = c == Codec::Mp3 ? ESP_AUDIO_SIMPLE_DEC_TYPE_MP3 : c == Codec::Flac ? ESP_AUDIO_SIMPLE_DEC_TYPE_FLAC
                  : c == Codec::Wav ? ESP_AUDIO_SIMPLE_DEC_TYPE_WAV : ESP_AUDIO_SIMPLE_DEC_TYPE_AAC;

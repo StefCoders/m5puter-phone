@@ -221,11 +221,11 @@ static void playFileNow(uint32_t g, const std::string& path) {
     if (wanted(g)) { st.state = Stopped; st.endedCount++; }
 }
 static void playStreamNow(uint32_t g, const std::string& url) {
-    size_t cap = 16384;                    // two seconds at 64 kbit/s
+    size_t cap = 10240;                    // ~1.3 s at 64 kbit/s - small to spare heap
     Net* n = new Net;
     n->gen = g; n->url = url;
     // HTTPS needs about 45 KB for itself, so its buffer is smaller.
-    if (util::startsWith(url, "https://")) cap = 12288;
+    if (util::startsWith(url, "https://")) cap = 8192;
     while (!(n->ring = xStreamBufferCreate(cap, 1)) && cap > 4096) cap /= 2;
     if (!n->ring || xTaskCreatePinnedToCore(netTask, "stream", util::startsWith(url, "https://") ? 9216 : 6144, n, 2, nullptr, 0) != pdPASS) {
         if (n->ring) vStreamBufferDelete(n->ring);
