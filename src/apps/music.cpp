@@ -47,16 +47,17 @@ class Music : public App {
         g.textFit(74, 42, 158, sub, Font::Body, TH.muted);
         if (s.state == player::Failed) g.textFit(74, 63, 158, s.error, Font::Small, TH.bad);
         else if (!s.codec.empty()) g.text(74, 63, s.codec, Font::Small, TH.faint);
-        ui::progress(g, 10, 88, 220, 5, s.durationMs ? (int)((uint64_t)s.positionMs * 1000 / s.durationMs) : 0);
-        g.text(10, 95, util::clock(s.positionMs), Font::Small, TH.muted);
-        if (s.durationMs) g.text(230, 95, util::clock(s.durationMs), Font::Small, TH.muted, Align::Right);
+        ui::progress(g, 10, 84, 220, 5, s.durationMs ? (int)((uint64_t)s.positionMs * 1000 / s.durationMs) : 0);
+        g.text(10, 91, util::clock(s.positionMs), Font::Small, TH.muted);
+        if (s.durationMs) g.text(230, 91, util::clock(s.durationMs), Font::Small, TH.muted, Align::Right);
         bool play = s.state == player::Playing || s.state == player::Connecting;
-        g.icon(38, 113, Icon::Shuffle, queue::shuffle() ? TH.accent : TH.faint);
-        g.icon(78, 113, Icon::SkipBack, TH.text);
-        g.circle(120, 119, 13, TH.accent);
-        g.icon(play ? 113 : 114, 112, play ? Icon::Pause : Icon::Play, TH.onAccent);
-        g.icon(148, 113, Icon::SkipForward, TH.text);
-        g.icon(188, 113, queue::repeat() == queue::One ? Icon::Repeat1 : Icon::Repeat, queue::repeat() ? TH.accent : TH.faint);
+        g.icon(38, 108, Icon::Shuffle, queue::shuffle() ? TH.accent : TH.faint);
+        g.icon(78, 108, Icon::SkipBack, TH.text);
+        g.circle(120, 114, 13, TH.accent);
+        g.icon(play ? 113 : 114, 107, play ? Icon::Pause : Icon::Play, TH.onAccent);
+        g.icon(148, 108, Icon::SkipForward, TH.text);
+        g.icon(188, 108, queue::repeat() == queue::One ? Icon::Repeat1 : Icon::Repeat, queue::repeat() ? TH.accent : TH.faint);
+        ui::volume(g, 10, 130, 220);
     }
 public:
     const char* title() const override { return "Music"; }

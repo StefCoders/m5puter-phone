@@ -8,6 +8,9 @@
 #include "../src/core/util.h"
 #include "../src/net/http.h"
 #include "../src/services/ir_codes.h"
+#include "../src/audio/eq.h"
+#include <vector>
+#include <math.h>
 #include "../src/services/ics.h"
 
 static int failed = 0;
@@ -73,6 +76,24 @@ static void unit() {
     CHECK(rc5.carrierHz == 36000 && rc5.repeats == 2 && rc5.us.size() >= 10 && rsum > 20000 && rsum < 26000);
     int rn, pn; ir::remotes(rn); ir::powerCodes(pn);
     CHECK(rn == 4 && pn > 15);
+
+    // Equaliser: a bass boost must raise a low tone, a treble cut lower a high one.
+    auto rms = [](const int16_t* b, int n) { double s = 0; for (int i = 0; i < n; i++) s += (double)b[i] * b[i]; return sqrt(s / n); };
+    auto tone = [](float f, std::vector<int16_t>& v, int n, int sr) { v.resize(n); for (int i = 0; i < n; i++) v[i] = (int16_t)lrintf(8000 * sinf(2 * (float)M_PI * f * i / sr)); };
+    const int EN = 8000, ESR = 44100;
+    std::vector<int16_t> lo; tone(110, lo, EN, ESR);
+    eq::setGains(8, 0, 0); eq::reset();
+    std::vector<int16_t> lob = lo; eq::process(lob.data(), EN, ESR);
+    CHECK(rms(lob.data() + 2500, 4000) > rms(lo.data() + 2500, 4000) * 1.25);
+    std::vector<int16_t> hi; tone(6500, hi, EN, ESR);
+    eq::setGains(0, 0, -8); eq::reset();
+    std::vector<int16_t> hic = hi; eq::process(hic.data(), EN, ESR);
+    CHECK(rms(hic.data() + 2500, 4000) < rms(hi.data() + 2500, 4000) * 0.8);
+    // Flat EQ leaves the signal untouched.
+    eq::setGains(0, 0, 0);
+    CHECK(!eq::active());
+    std::vector<int16_t> flat = lo; eq::process(flat.data(), EN, ESR);
+    CHECK(flat == lo);
 }
 int main(int argc, char** argv) {
     std::string cmd = argc > 1 ? argv[1] : "";

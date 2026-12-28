@@ -39,7 +39,7 @@ void begin() {
     cfg.internal_imu = false;             // unused chips stay asleep
     cfg.internal_mic = false;
     cfg.internal_rtc = false;
-    cfg.output_power = false;
+    cfg.output_power = true;            // keep the peripheral rail on
     cfg.led_brightness = 0;
     cfg.fallback_board = m5::board_t::board_M5CardputerADV;
     M5.begin(cfg);

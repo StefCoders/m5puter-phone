@@ -1,5 +1,6 @@
 #include "widgets.h"
 #include "../core/util.h"
+#include "../core/settings.h"
 
 void List::setCount(int n) {
     count = n;
@@ -128,6 +129,14 @@ void chip(Gfx& g, int xr, int y, const std::string& s) {
     int w = g.width(s, Font::Small) + 12;
     g.rrect(xr - w, y, w, 15, 5, TH.raised);
     g.text(xr - w + 6, y, s, Font::Small, TH.muted);
+}
+void volume(Gfx& g, int x, int y, int w) {
+    int v = settings::getInt("volume", 10);                 // 0..20
+    g.icon(x, y - 5, v == 0 ? Icon::VolumeX : Icon::Volume2, v == 0 ? TH.muted : TH.accent, 14);
+    int bx = x + 19, bw = w - 19;
+    g.rrect(bx, y, bw, 4, 2, TH.raised);
+    int f = v * bw / 20;
+    if (f > 0) g.gradient(bx, y, f < 4 ? 4 : f, 4, 2, TH.accent, TH.accent2);
 }
 void wrap(Gfx& g, const std::string& s, Font f, int width, const std::function<void(size_t, size_t)>& fn) {
     size_t start = 0, i = 0, brk = 0;

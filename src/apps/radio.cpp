@@ -36,7 +36,7 @@ public:
     void open() override { stations::load(); _list.setCount(stations::all().size() + 1); }
     bool key(const Key& k) override {
         auto& all = stations::all();
-        if (_list.key(k, _list.rowsIn(on() ? 68 : 112))) return true;
+        if (_list.key(k, _list.rowsIn(on() ? 64 : 112))) return true;
         if (k.is('a')) { add(); return true; }
         if (_list.sel == 0) { if (k.code == K::Enter) add(); return k.code == K::Enter; }
         int i = station(_list.sel);
@@ -71,7 +71,7 @@ public:
         auto& all = stations::all();
         bool live = on();
         auto s = player::status();
-        _list.draw(g, 21, live ? 68 : 112, [&](int i) {
+        _list.draw(g, 21, live ? 64 : 112, [&](int i) {
             Row r;
             if (i == 0) { r.icon = Icon::Plus; r.iconColor = TH.accent; r.title = "Add station"; r.right = "paste a URL"; return r; }
             auto& st = all[station(i)];
@@ -84,15 +84,16 @@ public:
         std::string name;
         for (auto& st : all) if (st.url == _playing) name = st.name;
         bool bad = s.state == player::Failed;
-        g.rrect(4, 91, 232, 40, 10, TH.surface);
-        g.gradient(9, 96, 30, 30, 8, TH.accent, TH.accent2);
-        g.icon(17, 104, bad ? Icon::TriangleAlert : Icon::Radio, TH.onAccent);
+        g.rrect(4, 87, 232, 44, 10, TH.surface);
+        g.gradient(9, 92, 30, 30, 8, TH.accent, TH.accent2);
+        g.icon(17, 100, bad ? Icon::TriangleAlert : Icon::Radio, TH.onAccent);
         std::string line1 = bad ? "Can't play" : !s.title.empty() ? s.title : name;
         std::string line2 = bad ? s.error : s.state == player::Connecting ? "Buffering\xE2\x80\xA6" : !s.artist.empty() ? s.artist : s.title.empty() ? "Live" : name;
-        g.textFit(47, 94, 182, line1, Font::Bold, bad ? TH.bad : TH.text);
+        g.textFit(47, 90, 182, line1, Font::Bold, bad ? TH.bad : TH.text);
         int right = 230;
-        if (!s.codec.empty() && !bad) { g.text(right, 112, s.codec, Font::Small, TH.faint, Align::Right); right -= g.width(s.codec, Font::Small) + 8; }
-        g.textFit(47, 112, right - 47, line2, Font::Small, TH.muted);
+        if (!s.codec.empty() && !bad) { g.text(right, 108, s.codec, Font::Small, TH.faint, Align::Right); right -= g.width(s.codec, Font::Small) + 8; }
+        g.textFit(47, 108, right - 47, line2, Font::Small, TH.muted);
+        ui::volume(g, 47, 125, 183);
     }
 };
 App* radioApp() { static Radio a; return &a; }

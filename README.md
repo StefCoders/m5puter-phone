@@ -23,13 +23,13 @@ This replaces what is on the device. You can restore the M5Stack firmware with M
 
 | App | What it does |
 |---|---|
-| **Music** | MP3, M4A, AAC, HE-AAC v1 and v2, FLAC and WAV from `/Music`. Tags, seeking, shuffle, repeat, recent tracks. |
+| **Music** | MP3, M4A, AAC, HE-AAC v1 and v2, FLAC and WAV from `/Music`. Tags, seeking, shuffle, repeat, recent tracks, volume bar. |
 | **Radio** | MP3 and AAC / HE-AAC streams. Press **Add station** (top of the list) to paste a URL. M3U and PLS links, song titles, auto-reconnect. |
 | **Calendar** | Up to three ICS links plus `.ics` files on the card. Agenda and month views, repeating events, time zones. Works offline once updated. |
 | **Notes** | Plain `.txt` files in `/Notes`, saved as you type. |
 | **Discord** | Read and send messages in server channels through your own bot. |
 | **Tools** | IR universal remote, Wi-Fi analyzer, Bluetooth scanner. |
-| **Settings** | Wi-Fi, five themes, brightness, sleep times, time zone. |
+| **Settings** | Wi-Fi, five themes, brightness, sleep times, time zone, a 3-band equaliser. |
 
 ## Tools
 
@@ -52,7 +52,7 @@ The orange arrows on `;` `,` `.` `/` move around. While typing, hold **Fn** for 
 | Enter / Del | Open / back |
 | Esc (top left) | Home |
 | H | Keys for the current app |
-| `-` `=` | Volume (with Fn while typing) |
+| `-` `=` | Volume — down / up (hold Fn while typing). A bar shows the level in Music and Radio. |
 | Side button (G0) | Screen on / off |
 
 ## Setup
@@ -88,6 +88,7 @@ Messages you send appear under the bot's name. Bots cannot open your personal DM
 - HLS (`.m3u8`) and Ogg streams are not supported.
 - The clock is set over Wi-Fi and is lost when the battery switch is off.
 - The IR remote transmits only; the Wi-Fi and Bluetooth tools only listen.
+- The equaliser (Settings → Equalizer) has bass, mid and treble bands and applies to everything, music and radio alike.
 
 ## Battery
 

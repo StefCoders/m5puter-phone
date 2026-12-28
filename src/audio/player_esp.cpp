@@ -12,6 +12,7 @@
 #include "../net/http.h"
 #include "../net/wifi.h"
 #include "decoder.h"
+#include "eq.h"
 
 namespace player {
 static std::mutex mx;                      // guards st and req
@@ -58,6 +59,7 @@ static void speakerOff() {
 }
 static void flushPcm(int rate) {
     if (!filled) return;
+    eq::process(pcm[which], filled, rate);
     speakerOn(rate);
     M5.Speaker.playRaw(pcm[which], filled, rate, false, 1, 0);     // waits while two are queued
     which = (which + 1) % kBufs;
@@ -306,6 +308,7 @@ static void request(const std::string& target, bool stream, State s) {
         paused = false; seekDelta = 0;
         gen++;
     }
+    eq::reset();
     wifi::hold(1, stream && s != Stopped);
     xTaskNotifyGive(taskHandle);
 }

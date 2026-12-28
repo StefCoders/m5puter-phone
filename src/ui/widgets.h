@@ -45,6 +45,7 @@ uint32_t dotColor(int i);
 void progress(Gfx& g, int x, int y, int w, int h, int permille);
 void empty(Gfx& g, Icon icon, const std::string& title, const std::string& hint);   // full-area message
 void chip(Gfx& g, int xRight, int y, const std::string& s);                        // small label, right-aligned
+void volume(Gfx& g, int x, int y, int w);                                          // speaker icon + level bar, reads settings
 // Word-wraps text; calls fn(line start, line end) in byte offsets.
 void wrap(Gfx& g, const std::string& s, Font f, int width, const std::function<void(size_t, size_t)>& fn);
 }

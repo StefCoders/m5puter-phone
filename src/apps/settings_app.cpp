@@ -2,13 +2,16 @@
 #include "../core/settings.h"
 #include "../core/storage.h"
 #include "../services/queue.h"
+#include "../audio/eq.h"
 #include "../core/tz.h"
 #include "../core/util.h"
 #include "../core/version.h"
 #include "../net/wifi.h"
 
 class SettingsApp : public App {
-    enum Id { Wifi, ThemeId, Bright, ScreenOff, PowerOff, Zone, Clock, About, COUNT };
+    enum Id { Wifi, ThemeId, Bright, ScreenOff, PowerOff, Zone, Clock, Eq, About, COUNT };
+    bool _eq = false;
+    int _band = 0;
     List _list;
 
     template <int N> static void pick(const char* title, const char* key, const char* const (&names)[N], const int (&vals)[N], int def) {
@@ -48,6 +51,7 @@ class SettingsApp : public App {
                 break;
             }
             case Clock: settings::setInt("clock24", !settings::getInt("clock24", 1)); break;
+            case Eq: _eq = true; _band = 0; break;
             case About: {
                 int songs = 0, folders = 0;
                 for (auto& e : storage::list("/Music", 300)) { if (e.dir) folders++; else if (Folder::isAudio(e.name)) songs++; }
@@ -62,14 +66,49 @@ class SettingsApp : public App {
 public:
     const char* title() const override { return "Settings"; }
     Icon icon() const override { return Icon::Settings; }
-    const char* help() const override { return "Enter\tChange\n"; }
+    std::string subtitle() const override { return _eq ? "Equalizer" : ""; }
+    const char* help() const override { return _eq ? ", /\tBand\n; .\tLevel\nF\tFlat\n" : "Enter\tChange\n"; }
     void open() override { _list.setCount(COUNT); }
+    static void applyEq() { settings::setInt("eq_bass", eq::gain(0)); settings::setInt("eq_mid", eq::gain(1)); settings::setInt("eq_treble", eq::gain(2)); }
+    void setBand(int b, int v) {
+        int g[3] = {eq::gain(0), eq::gain(1), eq::gain(2)};
+        g[b] = v < -8 ? -8 : v > 8 ? 8 : v;
+        eq::setGains(g[0], g[1], g[2]);
+        applyEq();
+    }
     bool key(const Key& k) override {
+        if (_eq) {
+            if (k.code == K::Left) _band = (_band + 2) % 3;
+            else if (k.code == K::Right) _band = (_band + 1) % 3;
+            else if (k.code == K::Up) setBand(_band, eq::gain(_band) + 1);
+            else if (k.code == K::Down) setBand(_band, eq::gain(_band) - 1);
+            else if (k.is('f')) { eq::setGains(0, 0, 0); applyEq(); }
+            else if (k.code == K::Back || k.code == K::Esc) { _eq = false; settings::flush(); }
+            return true;
+        }
         if (_list.key(k, _list.rowsIn(112))) return true;
         if (k.code == K::Enter) { activate(_list.sel); return true; }
         return false;
     }
+    void drawEq(Gfx& g) {
+        const char* const* nm = eq::bandName;
+        for (int b = 0; b < 3; b++) {
+            int cx = 50 + b * 70, top = 28, h = 86, mid = top + h / 2;
+            bool on = b == _band;
+            g.rrect(cx - 16, top, 32, h, 8, TH.surface);
+            g.rect(cx - 16, mid, 32, 1, TH.faint);          // 0 dB line
+            int v = eq::gain(b), fh = v * (h / 2 - 4) / 8;
+            uint32_t c = on ? TH.accent : TH.muted;
+            if (fh >= 0) g.rrect(cx - 10, mid - fh, 20, fh + 2, 3, c);
+            else g.rrect(cx - 10, mid, 20, -fh + 2, 3, c);
+            g.circle(cx, mid - fh + 1, 5, on ? TH.accent2 : TH.text);
+            g.text(cx, top + h + 4, nm[b], Font::Small, on ? TH.accent : TH.muted, Align::Center);
+            g.text(cx, top - 14, util::format("%+d", v), Font::Bold, on ? TH.text : TH.faint, Align::Center);
+        }
+        g.text(234, 30, "dB", Font::Small, TH.faint, Align::Right);
+    }
     void draw(Gfx& g) override {
+        if (_eq) { drawEq(g); return; }
         _list.draw(g, 21, 112, [](int i) {
             Row r;
             switch (i) {
@@ -80,6 +119,7 @@ public:
                 case PowerOff: r.icon = Icon::Battery; r.title = "Power off"; r.right = secs(settings::getInt("power_off", 60) * 60); break;
                 case Zone: r.icon = Icon::MapPin; r.title = "Time zone"; r.right = settings::get("timezone", "Europe/London"); break;
                 case Clock: r.icon = Icon::Clock; r.title = "Clock"; r.right = settings::getInt("clock24", 1) ? "24 hour" : "12 hour"; break;
+                case Eq: r.icon = Icon::Signal; r.title = "Equalizer"; r.right = eq::active() ? util::format("%+d %+d %+d", eq::gain(0), eq::gain(1), eq::gain(2)) : "Flat"; break;
                 case About: r.icon = Icon::Info; r.title = "About"; r.right = M5PUTER_VERSION; break;
             }
             return r;
