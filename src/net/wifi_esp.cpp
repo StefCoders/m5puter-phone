@@ -103,12 +103,11 @@ bool ensure() {
     st = On;
     // Always get a real NTP fix on first connect: the soft-RTC seeds an
     // approximate time at boot, which must not stop NTP from correcting it.
-    static bool ntpDone = false;
+    static bool ntpStarted = false;
     static uint32_t ntpAt = 0;
-    if (!ntpDone || hal::ms() - ntpAt > 6 * 3600000u) {
-        configTime(0, 0, "pool.ntp.org", "time.google.com");
-        for (int i = 0; i < 80 && sntp_get_sync_status() != SNTP_SYNC_STATUS_COMPLETED; i++) delay(100);
-        if (sntp_get_sync_status() == SNTP_SYNC_STATUS_COMPLETED) { ntpDone = true; ntpAt = hal::ms(); }
+    if (!ntpStarted || hal::ms() - ntpAt > 6 * 3600000u) {
+        configTime(0, 0, "pool.ntp.org", "time.google.com");   // async; SNTP corrects the soft-RTC within seconds
+        ntpStarted = true; ntpAt = hal::ms();
     }
     touch();
     return true;
