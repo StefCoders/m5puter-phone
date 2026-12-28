@@ -10,6 +10,7 @@
 #include "../core/util.h"
 #include "../hal/hal.h"
 #include "../net/http.h"
+#include "../net/tlsgate.h"
 #include "../net/wifi.h"
 #include "decoder.h"
 #include "eq.h"
@@ -107,8 +108,13 @@ static void netTask(void* arg) {
         std::string url = n->url;
         uint8_t buf[1024];
         int fails = 0, lists = 0;
+        bool yielding = false;
         while (alive(n) && fails < 6) {
             if (fails) vTaskDelay(pdMS_TO_TICKS(500 << (fails < 5 ? fails : 5)));
+            if (!alive(n)) break;
+            // Let a foreground TLS request (messaging) take the single TLS slot
+            // before we grab it back for the stream.
+            while (alive(n) && net::gTlsWaiters.load() > 0) vTaskDelay(pdMS_TO_TICKS(50));
             if (!alive(n)) break;
             if (!wifi::ensure()) { n->error = "Could not connect to Wi-Fi"; fails += 2; continue; }
             http.close();
@@ -136,8 +142,12 @@ static void netTask(void* arg) {
             else if (type.find("flac") != std::string::npos) n->codec = (int)Codec::Flac;
             icy.reset(atoi(http.header("icy-metaint").c_str()));
             int r;
+            bool https = util::startsWith(url, "https://");
             while (alive(n) && (r = http.read((char*)buf, sizeof buf)) > 0) {
                 fails = 0;
+                // An HTTPS stream holds the one TLS slot; drop it the instant
+                // messaging needs it, then reconnect once it's done.
+                if (https && net::gTlsWaiters.load() > 0) { yielding = true; break; }
                 int k = icy.feed(buf, r), done = 0;
                 if (!n->codec && k > 2) n->codec = (int)(buf[0] == 0xFF && (buf[1] & 0xF6) == 0xF0 ? Codec::Aac : Codec::Mp3);
                 while (done < k && alive(n)) done += xStreamBufferSend(n->ring, buf + done, k - done, pdMS_TO_TICKS(100));
@@ -152,6 +162,11 @@ static void netTask(void* arg) {
                 }
             }
             if (!alive(n)) break;
+            if (yielding) {                        // released TLS for messaging, not a real failure
+                http.close();                      // frees the 32 KB mbedTLS buffers + the slot
+                yielding = false;
+                continue;                          // top of loop waits for messaging, then reconnects
+            }
             n->error = "The station stopped sending";
             fails++;
         }
@@ -220,7 +235,25 @@ static void playFileNow(uint32_t g, const std::string& path) {
     std::lock_guard<std::mutex> l(mx);
     if (wanted(g)) { st.state = Stopped; st.endedCount++; }
 }
+static Codec guessStreamCodec(const std::string& url) {
+    std::string p = util::lower(url.substr(0, url.find('?')));
+    if (p.find("aac") != std::string::npos || util::endsWithNoCase(p, ".m4a")) return Codec::Aac;
+    if (util::endsWithNoCase(p, ".flac")) return Codec::Flac;
+    if (util::endsWithNoCase(p, ".wav")) return Codec::Wav;
+    return Codec::Mp3;                      // by far the most common for radio
+}
 static void playStreamNow(uint32_t g, const std::string& url) {
+    // Open the decoder BEFORE Wi-Fi/TLS runs. The codec grabs its working
+    // buffers (Helix MP3 ~27 KB in several chunks, the AAC core, etc.) at open,
+    // and can only get them while the heap is unfragmented. A TLS handshake
+    // alone carves the heap into sub-25 KB pieces, so a decoder opened
+    // afterwards starves even with 70 KB free - exactly the "plays the
+    // prebuffer then no memory" failure. Guess the codec from the URL now and
+    // correct it if the Content-Type disagrees.
+    Decoder dec;
+    Codec cc = guessStreamCodec(url);
+    bool opened = dec.open(cc);
+
     size_t cap = 8192;                     // small, so the decoder keeps the largest heap block
     Net* n = new Net;
     n->gen = g; n->url = url;
@@ -234,27 +267,29 @@ static void playStreamNow(uint32_t g, const std::string& url) {
         return;
     }
     {
-        Decoder dec;
         uint8_t buf[768];
         int rate = 0;
         uint64_t frames = 0;
-        bool opened = false, buffering = true;
+        bool buffering = true, confirmed = false;
         while (wanted(g)) {
             if (paused) {                  // live radio: drop what arrives meanwhile
                 xStreamBufferReceive(n->ring, buf, sizeof buf, pdMS_TO_TICKS(50));
                 continue;
             }
-            if (!opened) {
+            if (!confirmed) {
                 int c = n->codec.load();
                 if (!c) {                      // wait until the codec is known (Content-Type / first frame)
                     if (n->ended && !xStreamBufferBytesAvailable(n->ring)) { fail(g, n->error.empty() ? "The stream ended" : n->error); break; }
                     vTaskDelay(pdMS_TO_TICKS(20));
                     continue;
                 }
-                // Open the decoder NOW, before the ring fills - it needs the largest
-                // contiguous block, and the heap is least fragmented at this point.
-                opened = true;
-                if (!dec.open((Codec)c)) { fail(g, kNoRam); break; }
+                if ((Codec)c != cc) {          // the guess was wrong: reopen (heap is fragmented now)
+                    dec.close();
+                    cc = (Codec)c;
+                    opened = dec.open(cc);
+                }
+                confirmed = true;
+                if (!opened) { fail(g, kNoRam); break; }
             }
             size_t have = xStreamBufferBytesAvailable(n->ring);
             if (buffering && have < cap / 2 && !n->ended) { vTaskDelay(pdMS_TO_TICKS(40)); continue; }
