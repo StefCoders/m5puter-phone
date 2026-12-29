@@ -5,6 +5,7 @@
 #include <SPI.h>
 #include "core/boot.h"
 #include "core/shell.h"
+#include "net/tlsgate.h"
 #include "core/storage.h"
 #include "core/util.h"
 #include "hal/hal.h"
@@ -130,6 +131,7 @@ void setup() {
     // USB-drive boot check lives in the OTG build
 #endif
     bootApps();
+    net::netReserveBoot();                 // hold contiguous TLS space from the clean boot heap
     Serial.printf("m5puter ready, %u bytes free, largest block %u\n", (unsigned)hal::freeHeap(), (unsigned)hal::largestBlock());
 }
 void loop() { shell::loop(); }

@@ -149,3 +149,9 @@ int version() { upd(); return ver; }
 bool supported() { return true; }
 std::string error() { return ""; }
 }
+
+namespace net {
+    int tlsReservedKB() { return 0; }
+    void netBusy(bool) {}
+    void netReserveBoot() {}
+}

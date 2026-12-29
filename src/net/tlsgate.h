@@ -17,4 +17,7 @@ namespace net {
     bool tlsTake(uint32_t waitMs);         // acquire the one TLS token (false on timeout)
     void tlsGive();                        // release it
     bool heapCanTls();                     // enough contiguous RAM to open a TLS session?
+    void netBusy(bool on);                 // bracket every connection; frees/recaptures the TLS reservation
+    void netReserveBoot();                 // grab the reservation once from the clean boot heap
+    int tlsReservedKB();                    // KB currently held in reserve for TLS (0 while in use)
 }

@@ -1,4 +1,5 @@
 #include "apps.h"
+#include "../net/tlsgate.h"
 #include "../core/settings.h"
 #include "../core/storage.h"
 #include "../services/queue.h"
@@ -59,7 +60,8 @@ class SettingsApp : public App {
                 for (auto& e : storage::list("/Music", 300)) { if (e.dir) folders++; else if (Folder::isAudio(e.name)) songs++; }
                 std::string body = storage::status().empty() ? "Storage unknown" : storage::status();
                 if (storage::available()) body += storage::exists("/Music") ? util::format("\nMusic: %d songs, %d folders", songs, folders) : "\nNo Music folder found.";
-                body += util::format("\nRAM: %u KB free, %u KB largest", (unsigned)(hal::freeHeap() / 1024), (unsigned)(hal::largestBlock() / 1024));
+                body += util::format("\nRAM: %u KB free \xC2\xB7 %u KB largest", (unsigned)(hal::freeHeap() / 1024), (unsigned)(hal::largestBlock() / 1024));
+                if (int rsv = net::tlsReservedKB()) body += util::format(" \xC2\xB7 %d reserved", rsv);
                 body += util::format("\nHi-fi AAC: %s  \xC2\xB7  on Broken Signal by MarcoRR", settings::getInt("hifi_audio", 0) ? "on" : "off (AAC-LC)");
                 shell::confirm("m5puter " M5PUTER_VERSION, body, "OK", [] {});
                 break;
