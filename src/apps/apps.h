@@ -12,6 +12,7 @@ App* settingsApp();
 App* toolsApp();
 App* storeApp();
 App* readerApp();
+App* weatherApp();
 App* messagingApp();
 
 // Runs `then` once a Wi-Fi network is saved, asking the user to pick one if needed.
