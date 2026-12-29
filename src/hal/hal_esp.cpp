@@ -37,7 +37,7 @@ void begin() {
     auto cfg = M5.config();
     cfg.serial_baudrate = 115200;
     cfg.internal_imu = true;              // BMI270 on the ADV, for the level tool
-    cfg.internal_mic = false;
+    cfg.internal_mic = true;              // ES8311 mic input, for the sound meter / recorder
     cfg.internal_rtc = false;
     cfg.output_power = true;            // keep the peripheral rail on
     cfg.led_brightness = 0;

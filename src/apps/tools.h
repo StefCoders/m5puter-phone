@@ -31,3 +31,5 @@ Tool* levelTool();
 Tool* filesTool();
 Tool* netTool();
 Tool* totpTool();
+Tool* soundTool();
+Tool* recordTool();
