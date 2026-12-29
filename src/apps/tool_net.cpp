@@ -8,20 +8,72 @@
 #include <vector>
 #include <memory>
 #include <functional>
+#include <atomic>
+#include <mutex>
 #include "ping/ping_sock.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 
+// One ICMP echo, true if a reply came back within the timeout.
+static bool pingOnce(IPAddress ad, int timeoutMs) {
+    ip_addr_t target = {};
+    target.type = IPADDR_TYPE_V4;
+    target.u_addr.ip4.addr = (uint32_t)ad;
+    esp_ping_config_t cfg = ESP_PING_DEFAULT_CONFIG();
+    cfg.target_addr = target; cfg.count = 1; cfg.timeout_ms = timeoutMs; cfg.interval_ms = 10;
+    struct A { SemaphoreHandle_t done; bool ok; } a{ xSemaphoreCreateBinary(), false };
+    if (!a.done) return false;
+    esp_ping_callbacks_t cb = {};
+    cb.cb_args = &a;
+    cb.on_ping_success = [](esp_ping_handle_t, void* p) { ((A*)p)->ok = true; };
+    cb.on_ping_end = [](esp_ping_handle_t, void* p) { xSemaphoreGive(((A*)p)->done); };
+    esp_ping_handle_t hdl = nullptr;
+    if (esp_ping_new_session(&cfg, &cb, &hdl) != ESP_OK || !hdl) { vSemaphoreDelete(a.done); return false; }
+    esp_ping_start(hdl);
+    xSemaphoreTake(a.done, pdMS_TO_TICKS(timeoutMs + 300));
+    esp_ping_delete_session(hdl);
+    vSemaphoreDelete(a.done);
+    return a.ok;
+}
+
 // Network utilities: Wi-Fi/IP info, DNS lookup, HTTP status, ICMP ping and a
 // MAC-vendor lookup. Each networked action runs in a background job.
 class NetTool : public Tool {
-    enum View { Menu, Info, Result, Running } _view = Menu;
+    enum View { Menu, Info, Result, Running, Scanning } _view = Menu;
     List _menu;
     std::string _title, _out;
     uint32_t _ver = 0;
-    static const int kItems = 5;
+    static const int kItems = 6;
+
+    struct Scan {
+        std::mutex mx;
+        std::vector<std::string> hosts;
+        std::atomic<int> progress{ 0 };
+        std::atomic<bool> running{ false }, cancel{ false };
+    };
+    std::shared_ptr<Scan> _scan;
 
     static std::string ip(const IPAddress& a) { return std::string(a.toString().c_str()); }
+
+    void scanLan() {
+        auto sc = std::make_shared<Scan>();
+        sc->running = true;
+        _scan = sc;
+        _view = Scanning;
+        jobs::run([sc] {
+            if (!wifi::ensure() || WiFi.status() != WL_CONNECTED) { sc->running = false; return; }
+            IPAddress me = WiFi.localIP();
+            for (int host = 1; host <= 254 && !sc->cancel; host++) {
+                IPAddress tgt(me[0], me[1], me[2], host);
+                if (pingOnce(tgt, 120)) {
+                    std::lock_guard<std::mutex> l(sc->mx);
+                    sc->hosts.push_back(std::string(tgt.toString().c_str()) + (tgt == me ? "  (this device)" : ""));
+                }
+                sc->progress = host;
+            }
+            sc->running = false;
+        }, [] {});
+    }
 
     void showInfo() {
         _view = Info;
@@ -121,8 +173,14 @@ public:
     Icon icon() const override { return Icon::Antenna; }
     const char* blurb() const override { return "Info, ping, DNS, HTTP"; }
     const char* help() const override { return "Enter\tRun\nDel\tBack\n"; }
+    bool animating() const override { return _view == Scanning || _view == Running; }
+    void tick() override { if (_view == Scanning || _view == Running) shell::dirty(); }
     void open() override { _view = Menu; _menu.setCount(kItems); }
     bool key(const Key& k) override {
+        if (_view == Scanning) {
+            if (k.code == K::Back) { if (_scan) _scan->cancel = true; _view = Menu; }
+            return true;
+        }
         if (_view == Info || _view == Result || _view == Running) {
             if (k.code == K::Back) { _view = Menu; return true; }
             return true;
@@ -135,6 +193,7 @@ public:
                 case 2: dns(); break;
                 case 3: httpStatus(); break;
                 case 4: macVendor(); break;
+                case 5: scanLan(); break;
             }
             return true;
         }
@@ -176,10 +235,25 @@ public:
             g.text(12, Gfx::H - 12, "Del back", Font::Small, TH.faint);
             return;
         }
-        const char* items[] = { "Network info", "Ping", "DNS lookup", "HTTP status", "MAC vendor" };
-        const Icon ic[] = { Icon::Wifi, Icon::RadioTower, Icon::Search, Icon::Antenna, Icon::Hash };
-        _menu.rowH = 22;
+        if (_view == Scanning) { drawScan(g); return; }
+        const char* items[] = { "Network info", "Scan devices", "Ping", "DNS lookup", "HTTP status", "MAC vendor" };
+        const Icon ic[] = { Icon::Wifi, Icon::Radar, Icon::RadioTower, Icon::Search, Icon::Antenna, Icon::Hash };
+        _menu.rowH = 19;
         _menu.draw(g, shell::TOP + 2, 112, [&](int i) { Row r; r.title = items[i]; r.icon = ic[i]; return r; });
+    }
+    void drawScan(Gfx& g) {
+        auto sc = _scan;
+        if (!sc) { _view = Menu; return; }
+        int prog = sc->progress.load();
+        bool run = sc->running.load();
+        g.text(12, shell::TOP + 2, "Devices on the network", Font::Small, TH.faint);
+        g.text(Gfx::W - 12, shell::TOP + 2, run ? util::format("%d/254", prog) : "done", Font::Small, run ? TH.accent : TH.good, Align::Right);
+        std::vector<std::string> hosts;
+        { std::lock_guard<std::mutex> l(sc->mx); hosts = sc->hosts; }
+        int y = shell::TOP + 18;
+        for (auto& h : hosts) { if (y > Gfx::H - 14) break; g.text(14, y, h, Font::Small, TH.text); y += 13; }
+        if (hosts.empty() && !run) g.text(14, y, "No devices answered.", Font::Small, TH.muted);
+        g.text(12, Gfx::H - 11, run ? util::format("found %d  \xC2\xB7  Del to stop", (int)hosts.size()) : util::format("%d devices  \xC2\xB7  Del back", (int)hosts.size()), Font::Small, TH.faint);
     }
 };
 Tool* netTool() { static NetTool t; return &t; }
