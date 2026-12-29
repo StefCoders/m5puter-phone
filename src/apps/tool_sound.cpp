@@ -19,7 +19,15 @@ public:
     const char* blurb() const override { return "Live microphone level"; }
     const char* help() const override { return "Del\tBack\n"; }
     bool animating() const override { return true; }
-    void open() override { _on = M5.Mic.begin(); _db = _peak = -60; _peakAt = 0; }
+    void open() override {
+        auto mc = M5.Mic.config();
+        mc.magnification = 64;             // default 16 is far too quiet - boost the gain
+        mc.noise_filter_level = 0;
+        mc.over_sampling = 2;
+        M5.Mic.config(mc);
+        _on = M5.Mic.begin();
+        _db = _peak = -60; _peakAt = 0;
+    }
     void close() override { if (_on) M5.Mic.end(); _on = false; }
     bool key(const Key& k) override { return k.code != K::Back; }
     void tick() override {
@@ -37,7 +45,7 @@ public:
     }
     void draw(Gfx& g) override {
         if (!_on) { ui::empty(g, Icon::VolumeX, "No microphone", "The mic isn't available in this firmware/board."); return; }
-        auto pct = [](float db) { float p = (db + 60) / 60; return p < 0 ? 0.0f : (p > 1 ? 1.0f : p); };
+        auto pct = [](float db) { float p = (db + 55) / 50; return p < 0 ? 0.0f : (p > 1 ? 1.0f : p); };  // -55..-5 dBFS fills the bar
         g.text(20, shell::TOP + 4, "Microphone level", Font::Small, TH.faint);
         int bx = 20, bw = 200, by = shell::TOP + 28, bh = 28;
         g.rrect(bx, by, bw, bh, 7, TH.surface);

@@ -43,6 +43,10 @@ class RecordTool : public Tool {
         _f = fopen(path.c_str(), "wb");
         if (!_f) { shell::toast("Could not open file", Icon::TriangleAlert); return; }
         header(_f, 0);
+        auto mc = M5.Mic.config();
+        mc.magnification = 48;             // louder captures (default 16 is very quiet)
+        mc.noise_filter_level = 0;
+        M5.Mic.config(mc);
         _micOk = M5.Mic.begin();
         if (!_micOk) { fclose(_f); _f = nullptr; shell::toast("No microphone", Icon::TriangleAlert); return; }
         _samples = 0; _recording = true;
