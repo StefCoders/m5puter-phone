@@ -6,7 +6,7 @@ cmake -B sim/build sim > /dev/null
 cmake --build sim/build -j"$(nproc)"
 sim/build/tests
 rm -rf sim/shots; mkdir -p sim/shots/sd
-cp -r sim/demo/calendar sim/demo/Notes sim/demo/phone sim/demo/Music sim/demo/Books sim/shots/sd/
+cp -r sim/demo/calendar sim/demo/Notes sim/demo/phone sim/demo/Music sim/demo/Books sim/demo/totp sim/shots/sd/
 python3 sim/demo/mock_server.py > /dev/null & server=$!
 trap 'kill $server' EXIT
 sleep 1

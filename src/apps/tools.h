@@ -30,3 +30,4 @@ Tool* usbTool();
 Tool* levelTool();
 Tool* filesTool();
 Tool* netTool();
+Tool* totpTool();
