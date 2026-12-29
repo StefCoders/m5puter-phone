@@ -84,7 +84,7 @@ public:
         _on = true; _conn = false; _last = "";
     }
     void close() override {
-        if (_on) { BLEDevice::deinit(true); _on = false; _hid = nullptr; _input = nullptr; _server = nullptr; _conn = false; }
+        if (_on) { BLEDevice::deinit(false); _on = false; _hid = nullptr; _input = nullptr; _server = nullptr; _conn = false; }
     }
     bool key(const Key& k) override {
         if (k.code == K::Back) return false;

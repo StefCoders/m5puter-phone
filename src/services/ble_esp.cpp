@@ -66,11 +66,11 @@ void scan(int seconds) {
     }, [] {
         busy = false; ver++;
         // Hand the radio back so it stops drawing power.
-        if (inited) { BLEDevice::deinit(true); inited = false; }
+        if (inited) { BLEDevice::deinit(false); inited = false; }
     });
 }
 void stop() {}
-void release() { if (inited && !busy) { BLEDevice::deinit(true); inited = false; } }
+void release() { if (inited && !busy) { BLEDevice::deinit(false); inited = false; } }
 bool scanning() { return busy; }
 const std::vector<Device>& devices() { return list; }
 int version() { return ver; }
