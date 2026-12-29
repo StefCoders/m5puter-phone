@@ -28,3 +28,4 @@ Tool* timerTool();
 Tool* alarmTool();
 Tool* usbTool();
 Tool* levelTool();
+Tool* filesTool();

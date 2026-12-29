@@ -49,7 +49,7 @@ bool writeAll(const std::string& p, const std::string& data) {
     ok = fclose(f) == 0 && ok;
     if (!ok) { unlink(tmp.c_str()); return false; }
     unlink(dst.c_str());                 // FAT cannot rename over an existing file
-    return rename(tmp.c_str(), dst.c_str()) == 0;
+    return ::rename(tmp.c_str(), dst.c_str()) == 0;
 }
 void eachLine(const std::string& p, const std::function<void(const std::string&)>& fn) {
     if (!available()) return;
@@ -67,7 +67,17 @@ void eachLine(const std::string& p, const std::function<void(const std::string&)
     if (!line.empty()) fn(line);
     fclose(f);
 }
-bool remove(const std::string& p) { return available() && unlink(path(p).c_str()) == 0; }
+bool remove(const std::string& p) { return available() && ::remove(path(p).c_str()) == 0; }   // file or empty dir
+bool rename(const std::string& from, const std::string& to) {
+    if (!available()) return false;
+    ::unlink(path(to).c_str());          // FAT cannot rename onto an existing name
+    return ::rename(path(from).c_str(), path(to).c_str()) == 0;
+}
+int64_t size(const std::string& p) {
+    struct stat st;
+    if (!available() || stat(path(p).c_str(), &st) != 0) return -1;
+    return (int64_t)st.st_size;
+}
 std::vector<Entry> list(const std::string& p, size_t maxEntries) {
     std::vector<Entry> out;
     if (!available()) return out;
