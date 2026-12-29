@@ -17,6 +17,13 @@
     { "name": "Dice",      "file": "dice.lua",      "author": "StefCoders", "desc": "Roll one to five dice" },
     { "name": "Coin",      "file": "coin.lua",      "author": "StefCoders", "desc": "Flip a coin" },
     { "name": "8-ball",    "file": "eightball.lua", "author": "StefCoders", "desc": "Magic 8-ball answers" },
-    { "name": "Counter",   "file": "counter.lua",   "author": "StefCoders", "desc": "A tally counter that remembers" }
+    { "name": "Counter",   "file": "counter.lua",   "author": "StefCoders", "desc": "A tally counter that remembers" },
+    { "name": "Calculator","file": "calc.lua",      "author": "StefCoders", "desc": "Type an expression, Enter to evaluate" },
+    { "name": "Converter", "file": "convert.lua",   "author": "StefCoders", "desc": "Length, mass, temperature and volume" },
+    { "name": "Random",    "file": "rng.lua",       "author": "StefCoders", "desc": "Random number in a range you set" },
+    { "name": "Pomodoro",  "file": "pomodoro.lua",  "author": "StefCoders", "desc": "25/5 focus timer with breaks" },
+    { "name": "Password",  "file": "password.lua",  "author": "StefCoders", "desc": "Generate a strong password" },
+    { "name": "Minesweeper","file": "minesweeper.lua","author": "StefCoders","desc": "Clear the field without a mine" },
+    { "name": "Tetris",    "file": "tetris.lua",    "author": "StefCoders", "desc": "The classic falling blocks" }
   ]
 }
