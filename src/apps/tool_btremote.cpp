@@ -1,6 +1,7 @@
 #include "tools.h"
 #ifdef ESP_PLATFORM
 #include "../services/ble.h"
+#include "../net/jobs.h"
 #include <BLEDevice.h>
 #include <BLEServer.h>
 #include <BLEHIDDevice.h>
@@ -32,12 +33,17 @@ const uint8_t REPORT_MAP[] = {
 };
 }
 
+// BLE lifecycle state. All stack-heavy BLE calls (init, HID GATT build,
+// deinit) run on the jobs worker (10 KB stack) - never the UI/loop task,
+// whose 8 KB stack overflows during HID setup and black-screens the device.
+enum class BleSt { Off, Starting, Ready, Stopping };
+
 class BtRemote : public Tool {
     BLEHIDDevice* _hid = nullptr;
     BLECharacteristic* _input = nullptr;
     BLEServer* _server = nullptr;
     volatile bool _conn = false;
-    bool _on = false;
+    volatile BleSt _st = BleSt::Off;
     const char* _last = "";
 
     struct SC : public BLEServerCallbacks {
@@ -46,21 +52,8 @@ class BtRemote : public Tool {
         void onDisconnect(BLEServer* s) override { t->_conn = false; s->getAdvertising()->start(); }
     } _cb;
 
-    void tap(uint8_t bits, const char* label) {
-        _last = label;
-        if (!_conn || !_input) return;
-        uint8_t r = bits; _input->setValue(&r, 1); _input->notify();
-        delay(15);
-        r = 0; _input->setValue(&r, 1); _input->notify();
-    }
-public:
-    const char* name() const override { return "Media remote"; }
-    Icon icon() const override { return Icon::Bluetooth; }
-    const char* blurb() const override { return "Control a phone over BLE"; }
-    const char* help() const override { return "Space\tPlay / pause\n\xE2\x86\x90 \xE2\x86\x92\tPrev / next\n\xE2\x86\x91 \xE2\x86\x93\tVolume\nM\tMute\nDel\tBack\n"; }
-    bool animating() const override { return true; }
-    void tick() override { shell::dirty(); }
-    void open() override {
+    // Runs on the jobs worker.
+    void setupBle() {
         ble::release();                     // free the BLE scanner before we take the radio
         BLEDevice::init("m5puter Remote");
         _server = BLEDevice::createServer();
@@ -81,10 +74,38 @@ public:
         adv->addServiceUUID(_hid->hidService()->getUUID());
         adv->setScanResponse(true);
         adv->start();
-        _on = true; _conn = false; _last = "";
+        _conn = false; _last = "";
+        _st = BleSt::Ready;
+    }
+    // Runs on the jobs worker, serialized after setupBle so there is no race.
+    void teardownBle() {
+        BLEDevice::deinit(false);
+        _hid = nullptr; _input = nullptr; _server = nullptr; _conn = false;
+        _st = BleSt::Off;
+    }
+
+    void tap(uint8_t bits, const char* label) {
+        _last = label;
+        if (_st != BleSt::Ready || !_conn || !_input) return;
+        uint8_t r = bits; _input->setValue(&r, 1); _input->notify();
+        delay(15);
+        r = 0; _input->setValue(&r, 1); _input->notify();
+    }
+public:
+    const char* name() const override { return "Media remote"; }
+    Icon icon() const override { return Icon::Bluetooth; }
+    const char* blurb() const override { return "Control a phone over BLE"; }
+    const char* help() const override { return "Space\tPlay / pause\n\xE2\x86\x90 \xE2\x86\x92\tPrev / next\n\xE2\x86\x91 \xE2\x86\x93\tVolume\nM\tMute\nDel\tBack\n"; }
+    bool animating() const override { return true; }
+    void tick() override { shell::dirty(); }
+    void open() override {
+        _st = BleSt::Starting; _conn = false; _last = "";
+        jobs::run([this] { setupBle(); });
     }
     void close() override {
-        if (_on) { BLEDevice::deinit(false); _on = false; _hid = nullptr; _input = nullptr; _server = nullptr; _conn = false; }
+        if (_st == BleSt::Off) return;
+        _st = BleSt::Stopping;
+        jobs::run([this] { teardownBle(); });
     }
     bool key(const Key& k) override {
         if (k.code == K::Back) return false;
@@ -98,11 +119,16 @@ public:
     }
     void draw(Gfx& g) override {
         g.text(120, shell::TOP + 4, "Media remote", Font::Small, TH.faint, Align::Center);
-        uint32_t col = _conn ? TH.good : TH.muted;
+        bool starting = _st == BleSt::Starting || _st == BleSt::Stopping;
+        uint32_t col = _conn ? TH.good : (starting ? TH.accent : TH.muted);
         g.circle(60, shell::TOP + 34, 9, col);
         g.icon(52, shell::TOP + 26, Icon::Bluetooth, TH.onAccent, 16);
-        g.text(80, shell::TOP + 22, _conn ? "Connected" : "Pair me\xE2\x80\xA6", Font::Bold, _conn ? TH.good : TH.text);
-        g.text(80, shell::TOP + 40, _conn ? "Driving your device's media" : "Bluetooth settings \xE2\x86\x92 m5puter Remote", Font::Small, TH.faint);
+        const char* head = _conn ? "Connected" : (starting ? "Starting\xE2\x80\xA6" : "Pair me\xE2\x80\xA6");
+        g.text(80, shell::TOP + 22, head, Font::Bold, _conn ? TH.good : TH.text);
+        const char* sub = _conn ? "Driving your device's media"
+                        : starting ? "Bringing up Bluetooth"
+                        : "Bluetooth settings \xE2\x86\x92 m5puter Remote";
+        g.text(80, shell::TOP + 40, sub, Font::Small, TH.faint);
         // control legend
         int y = shell::TOP + 62;
         const char* rows[] = { "Space   play / pause", "\xE2\x86\x90 \xE2\x86\x92     prev / next", "\xE2\x86\x91 \xE2\x86\x93     volume", "M       mute" };
