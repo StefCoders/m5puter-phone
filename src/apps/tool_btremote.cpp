@@ -93,7 +93,9 @@ class BtRemote : public Tool {
         stage(5);
         _input = _hid->inputReport(1);
         if (!_input) { _err = "HID report alloc failed"; _st = BleSt::Off; gBleMagic = 0; return; }
-        _hid->manufacturer("m5puter");
+        _hid->manufacturer()->setValue("m5puter");  // create the char first: the
+                                                     // manufacturer(String) overload
+                                                     // derefs an uninit pointer (core bug)
         _hid->pnp(0x02, 0xE502, 0xA111, 0x0210);
         _hid->hidInfo(0x00, 0x01);
         _hid->reportMap((uint8_t*)REPORT_MAP, sizeof REPORT_MAP);
