@@ -7,6 +7,20 @@
 #include <BLEHIDDevice.h>
 #include <BLEUtils.h>
 #include <BLESecurity.h>
+#include <esp_attr.h>
+#include <esp_heap_caps.h>
+#include <new>
+
+// Crash breadcrumb: the stage of BLE bring-up we last entered. RTC_NOINIT
+// memory survives a panic-reboot, so after a crash the next open() can show
+// exactly which step died - no serial cable needed.
+RTC_NOINIT_ATTR static uint32_t gBleMagic;
+RTC_NOINIT_ATTR static uint8_t  gBleStage;
+static const uint32_t kBleMagic = 0xB1E0C0DEu;
+static const char* kStageName[] = {
+    "ok", "release", "init", "server", "hid-alloc", "hid-meta",
+    "services", "battery", "security", "advertise"
+};
 
 // A Bluetooth media remote: the Cardputer pairs as a BLE HID consumer-control
 // device, so a phone/computer sees it as a little keyboard and these keys drive
@@ -45,42 +59,65 @@ class BtRemote : public Tool {
     volatile bool _conn = false;
     volatile BleSt _st = BleSt::Off;
     const char* _last = "";
+    const char* _err = nullptr;     // set if setup bailed cleanly (no crash)
+    uint8_t _crashedAt = 0;         // stage of a prior crash, read from RTC at open
 
     struct SC : public BLEServerCallbacks {
         BtRemote* t;
         void onConnect(BLEServer*) override { t->_conn = true; }
-        void onDisconnect(BLEServer* s) override { t->_conn = false; s->getAdvertising()->start(); }
+        void onDisconnect(BLEServer* s) override {
+            t->_conn = false;
+            if (t->_st == BleSt::Ready) s->getAdvertising()->start();  // not mid-teardown
+        }
     } _cb;
 
-    // Runs on the jobs worker.
+    void stage(uint8_t s) { gBleMagic = kBleMagic; gBleStage = s; }
+
+    // Runs on the jobs worker (10 KB stack). Every step is fenced by a
+    // breadcrumb and null-checked so OOM shows a message, not a reboot.
     void setupBle() {
-        ble::release();                     // free the BLE scanner before we take the radio
-        BLEDevice::init("m5puter Remote");
-        _server = BLEDevice::createServer();
+        // Need headroom for the NimBLE host + GATT; refuse instead of crashing.
+        size_t largest = heap_caps_get_largest_free_block(MALLOC_CAP_DEFAULT);
+        if (largest < 16384 || hal::freeHeap() < 40000) {
+            _err = "Low memory - reboot, then open this first";
+            _st = BleSt::Off; gBleMagic = 0;
+            return;
+        }
+        stage(1); ble::release();           // free the BLE scanner before we take the radio
+        stage(2); BLEDevice::init("m5puter Remote");
+        stage(3); _server = BLEDevice::createServer();
+        if (!_server) { _err = "BLE server alloc failed"; _st = BleSt::Off; gBleMagic = 0; return; }
         _cb.t = this; _server->setCallbacks(&_cb);
-        _hid = new BLEHIDDevice(_server);
+        stage(4); _hid = new (std::nothrow) BLEHIDDevice(_server);
+        if (!_hid) { _err = "HID alloc failed"; _st = BleSt::Off; gBleMagic = 0; return; }
+        stage(5);
         _input = _hid->inputReport(1);
+        if (!_input) { _err = "HID report alloc failed"; _st = BleSt::Off; gBleMagic = 0; return; }
         _hid->manufacturer("m5puter");
         _hid->pnp(0x02, 0xE502, 0xA111, 0x0210);
         _hid->hidInfo(0x00, 0x01);
         _hid->reportMap((uint8_t*)REPORT_MAP, sizeof REPORT_MAP);
-        _hid->startServices();
-        _hid->setBatteryLevel(100);
+        stage(6); _hid->startServices();
+        stage(7); _hid->setBatteryLevel(100);
+        stage(8);
         BLESecurity sec;
         sec.setAuthenticationMode(ESP_LE_AUTH_REQ_SC_BOND);
         sec.setCapability(ESP_IO_CAP_NONE);
+        stage(9);
         auto* adv = _server->getAdvertising();
         adv->setAppearance(0x0180);         // generic remote control
         adv->addServiceUUID(_hid->hidService()->getUUID());
         adv->setScanResponse(true);
         adv->start();
-        _conn = false; _last = "";
+        gBleMagic = 0;                       // survived: clear the breadcrumb
+        _conn = false; _last = ""; _err = nullptr;
         _st = BleSt::Ready;
     }
     // Runs on the jobs worker, serialized after setupBle so there is no race.
     void teardownBle() {
         BLEDevice::deinit(false);
         _hid = nullptr; _input = nullptr; _server = nullptr; _conn = false;
+        gBleMagic = 0;
         _st = BleSt::Off;
     }
 
@@ -98,17 +135,30 @@ public:
     const char* help() const override { return "Space\tPlay / pause\n\xE2\x86\x90 \xE2\x86\x92\tPrev / next\n\xE2\x86\x91 \xE2\x86\x93\tVolume\nM\tMute\nDel\tBack\n"; }
     bool animating() const override { return true; }
     void tick() override { shell::dirty(); }
-    void open() override {
-        _st = BleSt::Starting; _conn = false; _last = "";
+    void start() {
+        _st = BleSt::Starting; _conn = false; _last = ""; _err = nullptr;
         jobs::run([this] { setupBle(); });
     }
+    void open() override {
+        _err = nullptr; _conn = false;
+        // Did a previous attempt panic-reboot the device? If so, surface the
+        // failing stage and wait for Enter rather than crashing again.
+        _crashedAt = (gBleMagic == kBleMagic) ? gBleStage : 0;
+        gBleMagic = 0;
+        if (_crashedAt) { _st = BleSt::Off; return; }
+        start();
+    }
     void close() override {
-        if (_st == BleSt::Off) return;
+        if (_st == BleSt::Off) { gBleMagic = 0; return; }
         _st = BleSt::Stopping;
         jobs::run([this] { teardownBle(); });
     }
     bool key(const Key& k) override {
         if (k.code == K::Back) return false;
+        if ((_crashedAt || _err) && _st == BleSt::Off) {   // retry gate
+            if (k.code == K::Enter || k.is(' ')) { _crashedAt = 0; start(); }
+            return true;
+        }
         if (k.is(' ')) tap(0x08, "Play / pause");
         else if (k.code == K::Right) tap(0x01, "Next track");
         else if (k.code == K::Left) tap(0x02, "Previous track");
@@ -119,6 +169,20 @@ public:
     }
     void draw(Gfx& g) override {
         g.text(120, shell::TOP + 4, "Media remote", Font::Small, TH.faint, Align::Center);
+        // Diagnostic / error gate: previous crash stage, or a clean bail-out.
+        if ((_crashedAt || _err) && _st == BleSt::Off) {
+            g.icon(110, shell::TOP + 24, Icon::Bluetooth, TH.bad, 20);
+            if (_crashedAt) {
+                char line[64];
+                snprintf(line, sizeof line, "Last crash at: %s (step %d)",
+                         _crashedAt < 10 ? kStageName[_crashedAt] : "?", _crashedAt);
+                g.text(120, shell::TOP + 52, line, Font::Bold, TH.bad, Align::Center);
+            } else {
+                g.text(120, shell::TOP + 52, _err, Font::Bold, TH.text, Align::Center);
+            }
+            g.text(120, shell::TOP + 72, "Enter to retry \xC2\xB7 Del to exit", Font::Small, TH.faint, Align::Center);
+            return;
+        }
         bool starting = _st == BleSt::Starting || _st == BleSt::Stopping;
         uint32_t col = _conn ? TH.good : (starting ? TH.accent : TH.muted);
         g.circle(60, shell::TOP + 34, 9, col);
