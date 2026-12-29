@@ -30,6 +30,7 @@ Tool* usbTool();
 Tool* levelTool();
 Tool* filesTool();
 Tool* netTool();
+Tool* btRemoteTool();
 Tool* totpTool();
 Tool* soundTool();
 Tool* recordTool();
