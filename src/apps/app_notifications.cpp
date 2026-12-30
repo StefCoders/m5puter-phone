@@ -25,7 +25,7 @@ public:
     const char* title() const override { return "Notifications"; }
     Icon icon() const override { return Icon::MessageCircle; }
     const char* help() const override {
-        return "Enter\tTurn on / off\nX\tClear all\nC\tDismiss call\nEsc\tBack\n";
+        return "Enter\tTurn on / off\nX\tClear all\nP\tForget iPhone pairing\nC\tDismiss call\nEsc\tBack\n";
     }
     bool animating() const override { return ancs::enabled() && ancs::state() < 3; }
     std::string subtitle() const override { return ancs::enabled() ? ancs::status() : ""; }
@@ -41,6 +41,11 @@ public:
             return true;
         }
         if (k.is('x')) { ancs::clear(); return true; }
+        if (k.is('p')) {
+            ancs::forgetPairings();
+            shell::toast("Pairing cleared \xE2\x80\x94 pair again on iPhone", Icon::Bluetooth);
+            return true;
+        }
         auto n = ancs::list();
         if (!n.empty()) return _list.key(k, _list.rowsIn(112));
         return false;

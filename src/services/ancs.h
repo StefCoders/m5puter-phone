@@ -34,6 +34,7 @@ struct Note {
 void begin();               // boot: load the saved on/off preference (no radio yet)
 void enable(bool on);       // start/stop the ANCS link; persisted
 bool enabled();
+void forgetPairings();      // wipe stored bonds so the iPhone can pair fresh
 
 // Link state: 0 off, 1 advertising/waiting, 2 connected (pairing), 3 ready.
 int  state();

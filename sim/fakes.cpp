@@ -168,6 +168,7 @@ static std::vector<Note> demo = {
 void begin() {}
 void enable(bool v) { on = v; ver++; }
 bool enabled() { return on; }
+void forgetPairings() {}
 int  state() { return on ? 3 : 0; }
 const char* status() { return on ? "Ready" : "Off"; }
 uint8_t crashStage() { return 0; }

@@ -5,13 +5,16 @@
 #include "../hal/hal.h"
 #include "../net/jobs.h"
 #include <BLEDevice.h>
+#include <BLEServer.h>
 #include <host/ble_hs.h>
 #include <host/ble_gap.h>
 #include <host/ble_gatt.h>
 #include <host/ble_uuid.h>
 #include <host/ble_sm.h>
 #include <host/ble_store.h>
+#include <services/gap/ble_svc_gap.h>
 #include <os/os_mbuf.h>
+#include <Arduino.h>
 #include <esp_attr.h>
 #include <esp_heap_caps.h>
 #include <deque>
@@ -45,6 +48,7 @@ const ble_uuid128_t UUID_DS = BLE_UUID128_INIT(
 // --- shared state (guarded by mx) -------------------------------------------
 std::mutex mx;
 std::atomic<bool> gWant{false};      // user wants ANCS on
+std::atomic<bool> gUp{false};        // BLE stack is initialized and owned by us
 std::atomic<int>  gState{0};         // 0 off,1 adv,2 connected,3 ready
 std::atomic<int>  gVer{0};
 std::deque<Note>  gList;             // newest first
@@ -248,19 +252,18 @@ void startAdvertising() {
     ble_hs_cfg.sm_our_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
     ble_hs_cfg.sm_their_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
 
-    // Advertising payload: flags + 128-bit ANCS service solicitation.
+    // Advertising payload: flags + complete name + 128-bit ANCS solicitation.
+    // All in the main packet (30 bytes) so iOS shows "m5puter" without a scan
+    // response and knows we want its notifications.
+    static const char* kName = "m5puter";
+    int nl = strlen(kName);
     uint8_t adv[31]; int a = 0;
     adv[a++] = 2;  adv[a++] = 0x01; adv[a++] = 0x06;          // Flags: LE General + BR/EDR off
+    adv[a++] = nl + 1; adv[a++] = 0x09; memcpy(adv + a, kName, nl); a += nl;  // Complete name
     adv[a++] = 17; adv[a++] = 0x15;                            // 128-bit Service Solicitation
     memcpy(adv + a, UUID_ANCS.value, 16); a += 16;
     stage(4);
     ble_gap_adv_set_data(adv, a);
-    // Scan response: the name.
-    static const char* kName = "m5puter";
-    uint8_t rsp[16]; int r = 0;
-    int nl = strlen(kName);
-    rsp[r++] = nl + 1; rsp[r++] = 0x09; memcpy(rsp + r, kName, nl); r += nl;
-    ble_gap_adv_rsp_set_data(rsp, r);
 
     uint8_t own = 0;
     ble_hs_id_infer_auto(0, &own);
@@ -274,12 +277,22 @@ void startAdvertising() {
 }
 
 void setupJob() {
-    size_t largest = heap_caps_get_largest_free_block(MALLOC_CAP_DEFAULT);
-    if (largest < 16384 || hal::freeHeap() < 40000) {
-        setStatus("Low memory - reboot first"); gState = 0; gAncsMagic = 0; return;
+    delay(250);                              // let any prior teardown settle
+    if (!gUp) {
+        size_t largest = heap_caps_get_largest_free_block(MALLOC_CAP_DEFAULT);
+        if (largest < 20000 || hal::freeHeap() < 48000) {
+            setStatus("Low memory - reboot first"); gState = 0; gAncsMagic = 0; return;
+        }
+        stage(1); ble::release();
+        stage(2); BLEDevice::init("m5puter");
+        // A proper peripheral: register + start the standard GAP/GATT services
+        // so iOS can discover us and complete pairing (ANCS won't flow without).
+        stage(6);
+        BLEDevice::createServer();
+        ble_svc_gap_device_name_set("m5puter");
+        ble_gatts_start();
+        gUp = true;
     }
-    stage(1); ble::release();
-    stage(2); BLEDevice::init("m5puter");
     stage(3);
     startAdvertising();
 }
@@ -299,9 +312,12 @@ void enable(bool on) {
             ble_gap_adv_stop();
             if (gConn != BLE_HS_CONN_HANDLE_NONE) ble_gap_terminate(gConn.load(), BLE_ERR_REM_USER_CONN_TERM);
             BLEDevice::deinit(false);
-            gState = 0; setStatus("Off"); gAncsMagic = 0;
+            gUp = false; gState = 0; setStatus("Off"); gAncsMagic = 0;
         });
     }
+}
+void forgetPairings() {
+    jobs::run([] { ble_store_clear(); });    // wipe stored bonds so iOS can re-pair clean
 }
 bool enabled() { return gWant; }
 int  state() { return gState; }
@@ -332,7 +348,8 @@ void suspend() {
     jobs::run([] {
         ble_gap_adv_stop();
         if (gConn != BLE_HS_CONN_HANDLE_NONE) ble_gap_terminate(gConn.load(), BLE_ERR_REM_USER_CONN_TERM);
-        gState = 0; setStatus("Paused");
+        BLEDevice::deinit(false);            // fully release so the scanner/remote own BLE
+        gUp = false; gState = 0; setStatus("Paused");
     });
 }
 void resume() {
