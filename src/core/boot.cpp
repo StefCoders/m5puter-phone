@@ -8,6 +8,7 @@
 #include "../net/wifi.h"
 #include "../services/calendar.h"
 #include "../services/queue.h"
+#include "../services/ancs.h"
 
 void bootApps() {
     settings::load();
@@ -19,5 +20,6 @@ void bootApps() {
     wifi::begin();
     queue::begin();
     calendar::begin();
-    shell::begin({musicApp(), radioApp(), calendarApp(), notesApp(), messagingApp(), toolsApp(), storeApp(), settingsApp(), readerApp(), weatherApp()}, homeScreen());
+    ancs::begin();
+    shell::begin({musicApp(), radioApp(), calendarApp(), notesApp(), messagingApp(), notificationsApp(), toolsApp(), storeApp(), settingsApp(), readerApp(), weatherApp()}, homeScreen());
 }

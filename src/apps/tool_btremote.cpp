@@ -1,6 +1,7 @@
 #include "tools.h"
 #ifdef ESP_PLATFORM
 #include "../services/ble.h"
+#include "../services/ancs.h"
 #include "../net/jobs.h"
 #include <BLEDevice.h>
 #include <BLEServer.h>
@@ -121,6 +122,7 @@ class BtRemote : public Tool {
         _hid = nullptr; _input = nullptr; _server = nullptr; _conn = false;
         gBleMagic = 0;
         _st = BleSt::Off;
+        ancs::resume();                  // give BLE back to the notifications link
     }
 
     void tap(uint8_t bits, const char* label) {
@@ -139,6 +141,7 @@ public:
     void tick() override { shell::dirty(); }
     void start() {
         _st = BleSt::Starting; _conn = false; _last = ""; _err = nullptr;
+        ancs::suspend();                 // take BLE from the notifications link
         jobs::run([this] { setupBle(); });
     }
     void open() override {

@@ -1,5 +1,6 @@
 #ifdef ESP_PLATFORM
 #include "ble.h"
+#include "ancs.h"
 #include "../hal/hal.h"
 #include "../net/jobs.h"
 #include "../core/util.h"
@@ -34,6 +35,7 @@ static void classify(Device& d, int appearance, uint16_t company) {
 }
 void scan(int seconds) {
     if (busy.exchange(true)) return;
+    ancs::suspend();                 // hand BLE over from the notifications link
     { std::lock_guard<std::mutex> l(mx); list.clear(); err.clear(); }
     ver++;
     jobs::run([seconds] {
@@ -67,6 +69,7 @@ void scan(int seconds) {
         busy = false; ver++;
         // Hand the radio back so it stops drawing power.
         if (inited) { BLEDevice::deinit(false); inited = false; }
+        ancs::resume();              // let the notifications link come back
     });
 }
 void stop() {}

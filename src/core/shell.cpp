@@ -9,6 +9,7 @@
 #include "../services/ble.h"
 #include "../services/alarm.h"
 #include "../services/queue.h"
+#include "../services/ancs.h"
 
 namespace shell {
 static std::vector<App*> all;
@@ -17,6 +18,8 @@ static Gfx gfx;
 static bool needsDraw = true;
 static bool ringMode = false;
 static uint32_t ringBeepAt = 0;
+static bool callMode = false;         // incoming-call banner from ANCS
+static uint32_t callBeepAt = 0;
 
 // ---- dialogs ---------------------------------------------------------------
 enum class Dlg { None, Prompt, Confirm, Choose, Busy, Help };
@@ -180,10 +183,19 @@ static void drawRing(Gfx& g) {
     if (!f.sub.empty()) g.text(120, timeLike ? 80 : 84, f.sub, timeLike ? Font::Huge : Font::Bold, TH.onAccent, Align::Center);
     g.text(120, 118, "Enter dismiss  \xC2\xB7  S snooze 5m", Font::Small, TH.onAccent, Align::Center);
 }
+static void drawCall(Gfx& g) {
+    g.gradient(0, 0, Gfx::W, Gfx::H, 0, TH.good, TH.accent2);
+    g.icon(109, 24, Icon::Signal, TH.onAccent, 22);
+    g.text(120, 54, "Incoming call", Font::Bold, TH.onAccent, Align::Center);
+    std::string who = ancs::callLabel();
+    if (!who.empty()) g.text(120, 76, who, Font::Body, TH.onAccent, Align::Center);
+    g.text(120, 118, "C or Esc to dismiss", Font::Small, TH.onAccent, Align::Center);
+}
 static void frame() {
     needsDraw = false;
     gfx.render([](Gfx& g) {
-        if (ringMode) drawRing(g);
+        if (callMode) drawCall(g);
+        else if (ringMode) drawRing(g);
         else if (dlg != Dlg::None) drawDialog(g);
         else {
             if (!app->ownStatusBar()) drawStatusBar(g);
@@ -263,6 +275,10 @@ static void handle(const Key& k) {
     bool wasOff = level == 2;
     lastInput = hal::ms();
     if (wasOff) { setLevel(0); return; }          // the waking key does nothing else
+    if (callMode) {                                 // any key dismisses the call banner
+        ancs::dismissCall(); callMode = false; dirty();
+        return;
+    }
     if (ringMode) {
         if (k.is('s')) alarmclock::snooze(5);
         else alarmclock::dismiss();                     // Enter / Esc / Del / anything dismisses
@@ -285,7 +301,7 @@ void begin(const std::vector<App*>& a, App* h) {
     app->open();
 }
 void loop() {
-    bool animating = ringMode || (level != 2 && (audioActive() || jobs::busy() || app->animating()));
+    bool animating = ringMode || callMode || (level != 2 && (audioActive() || jobs::busy() || app->animating()));
     hal::waitInput(level == 2 ? 200 : hal::keyHeld() ? 15 : animating ? 60 : 150);
 
     Key k;
@@ -300,7 +316,18 @@ void loop() {
     queue::tick();
     wifi::tick();
     settings::tick();
+    ancs::tick();
     app->tick();
+
+    // iPhone notifications: raise a toast per new one, and a banner for calls.
+    {
+        std::string nt; uint8_t nc;
+        while (ancs::popToast(nt, nc)) toast(nt, nc == ancs::Email ? Icon::MessageCircle : Icon::Info);
+        bool ring = ancs::callRinging();
+        if (ring && !callMode) { callMode = true; if (level) setLevel(0); lastInput = now; dirty(); }
+        if (!ring && callMode) { callMode = false; dirty(); }
+        if (callMode) { lastInput = now; if (now - callBeepAt > 1200) { callBeepAt = now; player::beep(1800, 160); dirty(); } }
+    }
 
     {
         auto f = alarmclock::poll();

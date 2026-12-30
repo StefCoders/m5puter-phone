@@ -14,6 +14,7 @@ App* storeApp();
 App* readerApp();
 App* weatherApp();
 App* messagingApp();
+App* notificationsApp();
 
 // Runs `then` once a Wi-Fi network is saved, asking the user to pick one if needed.
 void withWifi(std::function<void()> then);

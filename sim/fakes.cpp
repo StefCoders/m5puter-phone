@@ -155,3 +155,29 @@ namespace net {
     void netBusy(bool) {}
     void netReserveBoot() {}
 }
+
+#include "../src/services/ancs.h"
+namespace ancs {
+static bool on = false; static int ver = 0;
+static std::vector<Note> demo = {
+    {1001, Social, "Messages", "Ana", "On my way, 5 min \xF0\x9F\x9A\x97", 0},
+    {1002, Social, "WhatsApp", "RODAB group", "mux test looks good tonight", 0},
+    {1003, Email, "Mail", "Ofcom", "Your licence application update", 0},
+    {1004, Schedule, "Calendar", "Studio booking", "Tomorrow 14:00", 0},
+};
+void begin() {}
+void enable(bool v) { on = v; ver++; }
+bool enabled() { return on; }
+int  state() { return on ? 3 : 0; }
+const char* status() { return on ? "Ready" : "Off"; }
+uint8_t crashStage() { return 0; }
+void tick() {}
+std::vector<Note> list() { return on ? demo : std::vector<Note>{}; }
+int  version() { return ver; }
+void clear() { demo.clear(); ver++; }
+bool callRinging() { return false; }
+std::string callLabel() { return ""; }
+void dismissCall() {}
+bool popToast(std::string&, uint8_t&) { return false; }
+void suspend() {} void resume() {}
+}
