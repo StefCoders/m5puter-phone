@@ -51,8 +51,18 @@ public:
         return false;
     }
 
-    void drawDiag(Gfx& g) {
-        g.text(120, 129, ancs::debug(), Font::Small, TH.faint, Align::Center);
+    void drawDiag(Gfx& g, int y) {
+        // ancs::debug() is "con.. / svc.. / ns.." - one line per segment so it fits.
+        std::string s = ancs::debug();
+        size_t a = 0;
+        while (a < s.size()) {
+            size_t b = s.find(" / ", a);
+            std::string seg = s.substr(a, b == std::string::npos ? std::string::npos : b - a);
+            g.text(120, y, seg, Font::Small, TH.muted, Align::Center);
+            y += 13;
+            if (b == std::string::npos) break;
+            a = b + 3;
+        }
     }
     void draw(Gfx& g) override {
         _seen = ancs::version();
@@ -69,10 +79,13 @@ public:
         auto n = ancs::list();
         if (n.empty()) {
             const char* s = ancs::status();
-            ui::empty(g, Icon::Bluetooth, s ? s : "Waiting",
-                      ancs::state() >= 3 ? "Connected \xE2\x80\x94 no notifications yet"
-                                         : "Pair \"m5puter\" in iPhone Bluetooth and allow notifications");
-            drawDiag(g);
+            g.icon(110, shell::TOP + 6, Icon::Bluetooth, TH.accent, 20);
+            g.text(120, shell::TOP + 32, s ? s : "Waiting", Font::Bold, TH.text, Align::Center);
+            g.text(120, shell::TOP + 48,
+                   ancs::state() >= 3 ? "Connected \xE2\x80\x94 no notifications yet"
+                                      : "Pair \"m5puter\" in iPhone Bluetooth",
+                   Font::Small, TH.faint, Align::Center);
+            drawDiag(g, shell::TOP + 72);
             return;
         }
         _list.setCount(n.size());
@@ -87,7 +100,6 @@ public:
             if (m.category == ancs::IncomingCall || m.category == ancs::MissedCall) r.strong = true;
             return r;
         });
-        drawDiag(g);
     }
 };
 App* notificationsApp() { static Notifications a; return &a; }
