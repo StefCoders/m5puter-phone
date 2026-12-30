@@ -70,6 +70,7 @@ void stage(uint8_t s) { gAncsMagic = kMagic; gAncsStage = s; }
 
 // Diagnostics shown on-screen so lifecycle issues are visible without serial.
 std::atomic<int> dConn{0}, dDisc{0}, dReason{0}, dEnc{-9}, dSvc{0}, dChr{0}, dSub{0}, dNS{0}, dDS{0};
+std::atomic<int> dWr{0};             // last subscribe-write ATT status
 struct ble_gap_event_listener gListener;
 bool gListenerReg = false;
 
@@ -88,6 +89,7 @@ void pushToast(const std::string& t, uint8_t cat) {
 // --- forward decls -----------------------------------------------------------
 int  gapCb(struct ble_gap_event* ev, void* arg);
 void startAdvertising();
+int  subWriteCb(uint16_t conn, const struct ble_gatt_error* err, struct ble_gatt_attr* attr, void* arg);
 
 // Ask the phone for a notification's app id, title and message.
 void requestAttributes(uint32_t uid) {
@@ -160,22 +162,33 @@ void onNotificationSource(const uint8_t* d, int n) {
 }
 
 // --- GATT discovery chain ----------------------------------------------------
-int subscribeCccd(uint16_t cccd) {
+void writeCccd(uint16_t cccd, int step) {
     uint8_t v[2] = {0x01, 0x00};
     dSub++;
-    return ble_gattc_write_flat(gConn.load(), cccd, v, 2, nullptr, nullptr);
+    ble_gattc_write_flat(gConn.load(), cccd, v, 2, subWriteCb, (void*)(intptr_t)step);
+}
+// Subscribe NS, then (on its write completing) DS - one GATT op at a time.
+int subWriteCb(uint16_t conn, const struct ble_gatt_error* err, struct ble_gatt_attr* attr, void* arg) {
+    int step = (int)(intptr_t)arg;
+    if (err) dWr = err->status;
+    if (step == 0 && hDScccd) writeCccd(hDScccd, 1);
+    else { gState = 3; setStatus("Ready"); }
+    return 0;
+}
+void beginSubscribe() {
+    if (hNScccd) writeCccd(hNScccd, 0);
+    else if (hDScccd) writeCccd(hDScccd, 1);
+    else setStatus("No CCCD found");
 }
 int dscCb(uint16_t ch, const struct ble_gatt_error* err, uint16_t chrValHandle,
           const struct ble_gatt_dsc* dsc, void* arg) {
     if (err && err->status == 0 && dsc) {
-        if (ble_uuid_u16(&dsc->uuid.u) == 0x2902) {       // CCCD
-            if (chrValHandle == hNS) hNScccd = dsc->handle;
-            else if (chrValHandle == hDS) hDScccd = dsc->handle;
+        if (ble_uuid_u16(&dsc->uuid.u) == 0x2902) {       // CCCD, assign by handle position
+            if (dsc->handle > hDS) hDScccd = dsc->handle;
+            else if (dsc->handle > hNS) hNScccd = dsc->handle;
         }
     } else if (err && err->status == BLE_HS_EDONE) {
-        // descriptors for this characteristic enumerated
-        if (chrValHandle == hNS && hNScccd) { subscribeCccd(hNScccd); }
-        if (chrValHandle == hDS && hDScccd) { subscribeCccd(hDScccd); gState = 3; setStatus("Ready"); }
+        beginSubscribe();                                  // one sweep done; subscribe in order
     }
     return 0;
 }
@@ -185,9 +198,9 @@ int chrCb(uint16_t ch, const struct ble_gatt_error* err, const struct ble_gatt_c
         else if (ble_uuid_cmp(&chr->uuid.u, &UUID_CP.u) == 0) { hCP = chr->val_handle; dChr++; }
         else if (ble_uuid_cmp(&chr->uuid.u, &UUID_DS.u) == 0) { hDS = chr->val_handle; dChr++; }
     } else if (err && err->status == BLE_HS_EDONE) {
-        // Found the characteristics; now find each notify char's CCCD.
-        if (hNS) ble_gattc_disc_all_dscs(ch, hNS, hSvcEnd, dscCb, nullptr);
-        if (hDS) ble_gattc_disc_all_dscs(ch, hDS, hSvcEnd, dscCb, nullptr);
+        // One descriptor sweep across the whole service (two concurrent GATT
+        // procedures are illegal - the second returns EBUSY).
+        ble_gattc_disc_all_dscs(ch, hNS, hSvcEnd, dscCb, nullptr);
     }
     return 0;
 }
@@ -343,8 +356,8 @@ const char* status() { return gStatus; }
 uint8_t crashStage() { return (gAncsMagic == kMagic) ? gAncsStage : 0; }
 std::string debug() {
     char b[110];
-    snprintf(b, sizeof b, "con%d dis%d rsn%d enc%d / svc%d chr%d sub%d / ns%d ds%d",
-             dConn.load(), dDisc.load(), dReason.load(), dEnc.load(),
+    snprintf(b, sizeof b, "con%d dis%d rsn%d enc%d wr%d / svc%d chr%d sub%d / ns%d ds%d",
+             dConn.load(), dDisc.load(), dReason.load(), dEnc.load(), dWr.load(),
              dSvc.load(), dChr.load(), dSub.load(), dNS.load(), dDS.load());
     return b;
 }
