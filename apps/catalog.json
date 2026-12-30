@@ -1,29 +1,20 @@
 {
   "apps": [
-    { "name": "Clock",     "file": "clock.lua",     "author": "StefCoders", "desc": "Clock face with a sweeping seconds ring" },
-    { "name": "Matrix",    "file": "matrix.lua",    "author": "StefCoders", "desc": "Digital green rain" },
-    { "name": "Life",      "file": "life.lua",      "author": "StefCoders", "desc": "Conway's Game of Life" },
-    { "name": "Starfield", "file": "starfield.lua", "author": "StefCoders", "desc": "Warp-speed stars" },
-    { "name": "Fireworks", "file": "fireworks.lua", "author": "StefCoders", "desc": "Tap to launch fireworks" },
-    { "name": "Bounce",    "file": "bounce.lua",    "author": "StefCoders", "desc": "The bouncing logo" },
     { "name": "Snake",     "file": "snake.lua",     "author": "StefCoders", "desc": "The classic game" },
     { "name": "Pong",      "file": "pong.lua",      "author": "StefCoders", "desc": "Pong vs the device" },
     { "name": "Breakout",  "file": "breakout.lua",  "author": "StefCoders", "desc": "Brick breaker" },
     { "name": "Flappy",    "file": "flappy.lua",    "author": "StefCoders", "desc": "Fly through the gaps" },
     { "name": "2048",      "file": "g2048.lua",     "author": "StefCoders", "desc": "Slide and merge to 2048" },
+    { "name": "Tetris",    "file": "tetris.lua",    "author": "StefCoders", "desc": "The classic falling blocks" },
+    { "name": "Minesweeper","file": "minesweeper.lua","author": "StefCoders","desc": "Clear the field without a mine" },
     { "name": "Tic-tac-toe","file": "tictactoe.lua","author": "StefCoders", "desc": "Noughts and crosses vs AI" },
     { "name": "Memory",    "file": "memory.lua",    "author": "StefCoders", "desc": "Match the pairs" },
     { "name": "Catch",     "file": "catch.lua",     "author": "StefCoders", "desc": "Catch the falling drops" },
-    { "name": "Dice",      "file": "dice.lua",      "author": "StefCoders", "desc": "Roll one to five dice" },
-    { "name": "Coin",      "file": "coin.lua",      "author": "StefCoders", "desc": "Flip a coin" },
-    { "name": "8-ball",    "file": "eightball.lua", "author": "StefCoders", "desc": "Magic 8-ball answers" },
+    { "name": "Life",      "file": "life.lua",      "author": "StefCoders", "desc": "Conway's Game of Life" },
     { "name": "Counter",   "file": "counter.lua",   "author": "StefCoders", "desc": "A tally counter that remembers" },
-    { "name": "Calculator","file": "calc.lua",      "author": "StefCoders", "desc": "Type an expression, Enter to evaluate" },
     { "name": "Converter", "file": "convert.lua",   "author": "StefCoders", "desc": "Length, mass, temperature and volume" },
     { "name": "Random",    "file": "rng.lua",       "author": "StefCoders", "desc": "Random number in a range you set" },
     { "name": "Pomodoro",  "file": "pomodoro.lua",  "author": "StefCoders", "desc": "25/5 focus timer with breaks" },
-    { "name": "Password",  "file": "password.lua",  "author": "StefCoders", "desc": "Generate a strong password" },
-    { "name": "Minesweeper","file": "minesweeper.lua","author": "StefCoders","desc": "Clear the field without a mine" },
-    { "name": "Tetris",    "file": "tetris.lua",    "author": "StefCoders", "desc": "The classic falling blocks" }
+    { "name": "Password",  "file": "password.lua",  "author": "StefCoders", "desc": "Generate a strong password" }
   ]
 }

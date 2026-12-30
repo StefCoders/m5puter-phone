@@ -12,7 +12,8 @@
 // it back through the normal player. Recordings live in /Recordings.
 class RecordTool : public Tool {
     static const int RATE = 16000, N = 512, MAX_SEC = 120;
-    int16_t _buf[N];
+    int16_t _buf[2][N];                 // two DMA slots, kept full so capture never stops
+    int _idx = 0;
     bool _micOk = false, _recording = false;
     FILE* _f = nullptr;
     uint32_t _samples = 0;
@@ -49,8 +50,11 @@ class RecordTool : public Tool {
         M5.Mic.config(mc);
         _micOk = M5.Mic.begin();
         if (!_micOk) { fclose(_f); _f = nullptr; shell::toast("No microphone", Icon::TriangleAlert); return; }
-        _samples = 0; _recording = true;
-        M5.Mic.record(_buf, N, RATE);
+        _samples = 0; _recording = true; _idx = 0;
+        // Queue BOTH slots so the mic DMA runs continuously - no dropped audio
+        // between buffers (that gap is what made playback fast and choppy).
+        M5.Mic.record(_buf[0], N, RATE);
+        M5.Mic.record(_buf[1], N, RATE);
     }
     void stopRec() {
         _recording = false;
@@ -69,11 +73,14 @@ public:
     void close() override { if (_recording) stopRec(); }
     void tick() override {
         if (!_recording) return;
-        if (!M5.Mic.isRecording()) {
-            if (_f) fwrite(_buf, 2, N, _f);
+        // Each freed slot means the buffer we queued longest ago has filled.
+        // Write it and re-queue it, keeping both slots in flight (gapless).
+        while (_recording && M5.Mic.isRecording() < 2) {
+            if (_f) fwrite(_buf[_idx], 2, N, _f);
             _samples += N;
             if (_samples >= (uint32_t)RATE * MAX_SEC) { stopRec(); shell::toast("Reached the length limit", Icon::Info); return; }
-            M5.Mic.record(_buf, N, RATE);
+            M5.Mic.record(_buf[_idx], N, RATE);
+            _idx ^= 1;
         }
         shell::dirty();
     }

@@ -7,7 +7,6 @@ App* musicApp();
 App* radioApp();
 App* calendarApp();
 App* notesApp();
-App* discordApp();
 App* settingsApp();
 App* toolsApp();
 App* storeApp();

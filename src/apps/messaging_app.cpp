@@ -26,7 +26,7 @@ class MessagingApp : public App {
             default:             return Icon::Hash;
         }
     }
-    void refresh() { _list.setCount(messaging::accounts().size() + 1); shell::dirty(); }
+    void refresh() { _list.setCount(messaging::accounts().size()); shell::dirty(); }
 
     void addFlow() {
         std::vector<std::string> kinds;
@@ -141,15 +141,15 @@ public:
         }
         if (_list.key(k, _list.rowsIn(108))) return true;
         if (k.is('a')) { addFlow(); return true; }
-        if (k.is('x') && _list.sel >= 1) {
-            int i = _list.sel - 1;
-            std::string nm = messaging::accounts()[i].name;
+        auto& acc = messaging::accounts();
+        if (k.is('x') && _list.sel >= 0 && _list.sel < (int)acc.size()) {
+            int i = _list.sel;
+            std::string nm = acc[i].name;
             shell::confirm("Remove account?", nm, "Remove", [this, i] { messaging::removeAt(i); refresh(); });
             return true;
         }
-        if (k.code == K::Enter) {
-            if (_list.sel == 0) { shell::open(discordApp()); return true; }
-            openConv(_list.sel - 1);
+        if (k.code == K::Enter && _list.sel < (int)acc.size()) {
+            openConv(_list.sel);
             return true;
         }
         return false;
@@ -160,8 +160,7 @@ public:
         _list.rowH = 34;
         _list.draw(g, 21, 108, [&](int i) {
             Row r;
-            if (i == 0) { r.icon = Icon::MessageCircle; r.iconColor = TH.accent; r.title = "Discord"; r.sub = "server channels (bot)"; return r; }
-            auto& a = acc[i - 1];
+            auto& a = acc[i];
             r.icon = kindIcon(a.kind);
             r.title = a.name;
             r.sub = messaging::kindTag(a.kind);
