@@ -40,6 +40,7 @@ void forgetPairings();      // wipe stored bonds so the iPhone can pair fresh
 int  state();
 const char* status();       // short human string for the UI
 uint8_t crashStage();       // non-zero if a previous run panicked mid-setup
+std::string debug();        // one-line lifecycle counters for on-screen diagnostics
 
 void tick();                // UI-thread pump: drains the radio-task event queue
 

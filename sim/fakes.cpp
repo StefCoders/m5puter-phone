@@ -172,6 +172,7 @@ void forgetPairings() {}
 int  state() { return on ? 3 : 0; }
 const char* status() { return on ? "Ready" : "Off"; }
 uint8_t crashStage() { return 0; }
+std::string debug() { return "con1 dis0 rsn0 enc0 / svc1 chr3 sub2 / ns4 ds4"; }
 void tick() {}
 std::vector<Note> list() { return on ? demo : std::vector<Note>{}; }
 int  version() { return ver; }

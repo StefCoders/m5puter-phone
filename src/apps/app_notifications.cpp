@@ -51,6 +51,9 @@ public:
         return false;
     }
 
+    void drawDiag(Gfx& g) {
+        g.text(120, 129, ancs::debug(), Font::Small, TH.faint, Align::Center);
+    }
     void draw(Gfx& g) override {
         _seen = ancs::version();
         if (uint8_t st = ancs::crashStage()) {
@@ -69,6 +72,7 @@ public:
             ui::empty(g, Icon::Bluetooth, s ? s : "Waiting",
                       ancs::state() >= 3 ? "Connected \xE2\x80\x94 no notifications yet"
                                          : "Pair \"m5puter\" in iPhone Bluetooth and allow notifications");
+            drawDiag(g);
             return;
         }
         _list.setCount(n.size());
@@ -83,6 +87,7 @@ public:
             if (m.category == ancs::IncomingCall || m.category == ancs::MissedCall) r.strong = true;
             return r;
         });
+        drawDiag(g);
     }
 };
 App* notificationsApp() { static Notifications a; return &a; }

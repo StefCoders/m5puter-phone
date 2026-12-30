@@ -68,6 +68,11 @@ const char* gStatus = "Off";
 void setStatus(const char* s) { gStatus = s; }
 void stage(uint8_t s) { gAncsMagic = kMagic; gAncsStage = s; }
 
+// Diagnostics shown on-screen so lifecycle issues are visible without serial.
+std::atomic<int> dConn{0}, dDisc{0}, dReason{0}, dEnc{-9}, dSvc{0}, dChr{0}, dSub{0}, dNS{0}, dDS{0};
+struct ble_gap_event_listener gListener;
+bool gListenerReg = false;
+
 void pushNote(Note n) {
     std::lock_guard<std::mutex> l(mx);
     gList.push_front(std::move(n));
@@ -157,6 +162,7 @@ void onNotificationSource(const uint8_t* d, int n) {
 // --- GATT discovery chain ----------------------------------------------------
 int subscribeCccd(uint16_t cccd) {
     uint8_t v[2] = {0x01, 0x00};
+    dSub++;
     return ble_gattc_write_flat(gConn.load(), cccd, v, 2, nullptr, nullptr);
 }
 int dscCb(uint16_t ch, const struct ble_gatt_error* err, uint16_t chrValHandle,
@@ -175,9 +181,9 @@ int dscCb(uint16_t ch, const struct ble_gatt_error* err, uint16_t chrValHandle,
 }
 int chrCb(uint16_t ch, const struct ble_gatt_error* err, const struct ble_gatt_chr* chr, void* arg) {
     if (err && err->status == 0 && chr) {
-        if (ble_uuid_cmp(&chr->uuid.u, &UUID_NS.u) == 0) hNS = chr->val_handle;
-        else if (ble_uuid_cmp(&chr->uuid.u, &UUID_CP.u) == 0) hCP = chr->val_handle;
-        else if (ble_uuid_cmp(&chr->uuid.u, &UUID_DS.u) == 0) hDS = chr->val_handle;
+        if (ble_uuid_cmp(&chr->uuid.u, &UUID_NS.u) == 0) { hNS = chr->val_handle; dChr++; }
+        else if (ble_uuid_cmp(&chr->uuid.u, &UUID_CP.u) == 0) { hCP = chr->val_handle; dChr++; }
+        else if (ble_uuid_cmp(&chr->uuid.u, &UUID_DS.u) == 0) { hDS = chr->val_handle; dChr++; }
     } else if (err && err->status == BLE_HS_EDONE) {
         // Found the characteristics; now find each notify char's CCCD.
         if (hNS) ble_gattc_disc_all_dscs(ch, hNS, hSvcEnd, dscCb, nullptr);
@@ -187,7 +193,7 @@ int chrCb(uint16_t ch, const struct ble_gatt_error* err, const struct ble_gatt_c
 }
 int svcCb(uint16_t ch, const struct ble_gatt_error* err, const struct ble_gatt_svc* svc, void* arg) {
     if (err && err->status == 0 && svc) {
-        hSvcStart = svc->start_handle; hSvcEnd = svc->end_handle;
+        hSvcStart = svc->start_handle; hSvcEnd = svc->end_handle; dSvc++;
     } else if (err && err->status == BLE_HS_EDONE) {
         if (hSvcStart) ble_gattc_disc_all_chrs(ch, hSvcStart, hSvcEnd, chrCb, nullptr);
         else { setStatus("No ANCS - allow notifications on iPhone"); }
@@ -200,7 +206,10 @@ int gapCb(struct ble_gap_event* ev, void* arg) {
     switch (ev->type) {
     case BLE_GAP_EVENT_CONNECT:
         if (ev->connect.status == 0) {
+            if (gConn == ev->connect.conn_handle) return 0;   // dedupe (listener + adv cb)
             gConn = ev->connect.conn_handle;
+            dConn++;
+            hSvcStart = hSvcEnd = hNS = hCP = hDS = hNScccd = hDScccd = 0;
             gState = 2; setStatus("Pairing\xE2\x80\xA6");
             ble_gattc_exchange_mtu(gConn.load(), nullptr, nullptr);
             ble_gap_security_initiate(gConn.load());   // ask iPhone to bond
@@ -209,13 +218,16 @@ int gapCb(struct ble_gap_event* ev, void* arg) {
         }
         return 0;
     case BLE_GAP_EVENT_DISCONNECT:
+        if (gConn == BLE_HS_CONN_HANDLE_NONE) return 0;        // dedupe
+        dDisc++; dReason = ev->disconnect.reason;
         gConn = BLE_HS_CONN_HANDLE_NONE;
         hSvcStart = hSvcEnd = hNS = hCP = hDS = hNScccd = hDScccd = 0;
         { std::lock_guard<std::mutex> l(mx); gCall = false; gPendCat.clear(); gVer++; }
         if (gWant && !gSuspended) startAdvertising();
         return 0;
     case BLE_GAP_EVENT_ENC_CHANGE:
-        if (ev->enc_change.status == 0) {               // bonded + encrypted
+        dEnc = ev->enc_change.status;
+        if (ev->enc_change.status == 0 && !hSvcStart) {  // bonded + encrypted, once
             setStatus("Finding notifications\xE2\x80\xA6");
             ble_gattc_disc_svc_by_uuid(gConn.load(), &UUID_ANCS.u, svcCb, nullptr);
         }
@@ -227,8 +239,8 @@ int gapCb(struct ble_gap_event* ev, void* arg) {
         if (len <= 0 || len > 512) return 0;
         uint8_t buf[512];
         if (os_mbuf_copydata(ev->notify_rx.om, 0, len, buf) != 0) return 0;
-        if (h == hNS) onNotificationSource(buf, len);
-        else onDataSource(buf, len);
+        if (h == hNS) { dNS++; onNotificationSource(buf, len); }
+        else { dDS++; onDataSource(buf, len); }
         return 0;
     }
     case BLE_GAP_EVENT_REPEAT_PAIRING: {
@@ -271,7 +283,10 @@ void startAdvertising() {
     p.conn_mode = BLE_GAP_CONN_MODE_UND;
     p.disc_mode = BLE_GAP_DISC_MODE_GEN;
     stage(5);
-    int rc = ble_gap_adv_start(own, nullptr, BLE_HS_FOREVER, &p, gapCb, nullptr);
+    // Events are handled by the global listener (gapCb); adv cb is a no-op so a
+    // connection taken over by the shim's path is still seen by us.
+    int rc = ble_gap_adv_start(own, nullptr, BLE_HS_FOREVER, &p,
+                               [](struct ble_gap_event*, void*) { return 0; }, nullptr);
     if (rc == 0) { gState = 1; setStatus("Waiting for iPhone\xE2\x80\xA6"); gAncsMagic = 0; }
     else { gState = 0; setStatus("Advertise failed"); }
 }
@@ -291,6 +306,9 @@ void setupJob() {
         BLEDevice::createServer();
         ble_svc_gap_device_name_set("m5puter");
         ble_gatts_start();
+        // Global GAP listener: receives connect / enc / notify for every
+        // connection, even one the shim's server path owns.
+        if (!gListenerReg) { ble_gap_event_listener_register(&gListener, gapCb, nullptr); gListenerReg = true; }
         gUp = true;
     }
     stage(3);
@@ -323,6 +341,13 @@ bool enabled() { return gWant; }
 int  state() { return gState; }
 const char* status() { return gStatus; }
 uint8_t crashStage() { return (gAncsMagic == kMagic) ? gAncsStage : 0; }
+std::string debug() {
+    char b[110];
+    snprintf(b, sizeof b, "con%d dis%d rsn%d enc%d / svc%d chr%d sub%d / ns%d ds%d",
+             dConn.load(), dDisc.load(), dReason.load(), dEnc.load(),
+             dSvc.load(), dChr.load(), dSub.load(), dNS.load(), dDS.load());
+    return b;
+}
 
 void tick() {}   // events are delivered on the radio task; UI reads via list()/poll
 
